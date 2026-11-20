@@ -27,9 +27,6 @@ public interface IReservationService
     /// <summary>Signed QR for the check-in window.</summary>
     Task<ReservationQrModel> GetQrAsync(string userId, long id);
 
-    /// <summary>The lot cancels (closure, maintenance): 100 % refund and a notification.</summary>
-    Task<ReservationResponseModel> CancelByLotAsync(long id, string reason);
-
     /// <summary>Reservations of a lot for its Staff and Managers.</summary>
     Task<IReadOnlyList<ReservationResponseModel>> GetForLotAsync(int lotId, string status, DateTime? fromUtc, DateTime? toUtc);
 

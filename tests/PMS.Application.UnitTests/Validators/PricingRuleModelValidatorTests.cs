@@ -10,7 +10,6 @@ public class PricingRuleModelValidatorTests
 {
     private readonly CreatePricingRuleModelValidator _create = new();
     private readonly UpdatePricingRuleModelValidator _update = new();
-    private readonly PricingSimulationRequestModelValidator _simulation = new();
 
     private static CreatePricingRuleModel ValidCreate() => new()
     {
@@ -173,41 +172,6 @@ public class PricingRuleModelValidatorTests
         result.ShouldHaveValidationErrorFor(x => x.EffectiveTo);
     }
 
-    [Theory]
-    [InlineData(1, null, null)]
-    [InlineData(null, 2, null)]
-    [InlineData(null, null, "CAR_4")]
-    public void Simulation_Should_Accept_Any_Rule_Selector(int? ruleId, int? vehicleTypeId, string vehicleTypeCode)
-    {
-        var model = new PricingSimulationRequestModel
-        {
-            RuleId = ruleId,
-            VehicleTypeId = vehicleTypeId,
-            VehicleTypeCode = vehicleTypeCode,
-            EntryTime = new DateTime(2026, 1, 1, 8, 0, 0),
-            ExitTime = new DateTime(2026, 1, 1, 10, 0, 0)
-        };
-
-        _simulation.TestValidate(model).ShouldNotHaveAnyValidationErrors();
-    }
-
-    [Fact]
-    public void Simulation_Should_Reject_Bad_Times_Deposit_And_Missing_Selector()
-    {
-        var model = new PricingSimulationRequestModel
-        {
-            VehicleTypeCode = " ",
-            EntryTime = new DateTime(2026, 1, 1, 10, 0, 0),
-            ExitTime = new DateTime(2026, 1, 1, 8, 0, 0),
-            DepositAmount = -1
-        };
-
-        var result = _simulation.TestValidate(model);
-
-        result.ShouldHaveValidationErrorFor(x => x.ExitTime);
-        result.ShouldHaveValidationErrorFor(x => x.DepositAmount);
-        result.Errors.Should_Contain("At least one of RuleId");
-    }
 }
 
 internal static class ValidationErrorAssertions

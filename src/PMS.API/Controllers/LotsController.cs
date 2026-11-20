@@ -100,9 +100,9 @@ public class LotsController(
             await parkingLotService.ApplyTemplateAsync(id, model.LayoutTemplate, claimService.GetUserId())));
     }
 
-    /// <summary>Operational: open, temporarily close or put the lot into maintenance.</summary>
+    /// <summary>Operational: open, temporarily close or put the lot into maintenance (Admin only).</summary>
     [HttpPatch("{id:int}/status")]
-    [Authorize(Roles = "Admin,Manager")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateStatusAsync(int id, [FromBody] UpdateParkingLotStatusModel model)
     {
         return Ok(ApiResult<bool>.Success(

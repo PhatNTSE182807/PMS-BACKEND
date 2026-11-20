@@ -308,11 +308,6 @@ public class LostTicketModel
     public bool ConditionsMet { get; set; }
 }
 
-public class SessionDecisionModel
-{
-    public string Reason { get; set; }
-}
-
 public class GateResponseModel
 {
     public int Id { get; set; }
@@ -342,37 +337,6 @@ public class ZoneCounterModel
     public int AvailableSpaces { get; set; }
 
     public bool IsFull => AvailableSpaces <= 0;
-}
-
-public class PlateListEntryModel
-{
-    public int Id { get; set; }
-
-    public string ListType { get; set; }
-
-    public string PlateNumber { get; set; }
-
-    public int? ParkingLotId { get; set; }
-
-    public string Reason { get; set; }
-
-    public DateTime ExpiresAt { get; set; }
-
-    public bool IsActive { get; set; }
-
-    public DateTime CreatedAt { get; set; }
-}
-
-public class CreatePlateListEntryModel
-{
-    /// <summary>"Whitelist" or "Blacklist".</summary>
-    public string ListType { get; set; }
-
-    public string PlateNumber { get; set; }
-
-    public string Reason { get; set; }
-
-    public DateTime ExpiresAt { get; set; }
 }
 
 public class StaffSessionHistoryPageModel

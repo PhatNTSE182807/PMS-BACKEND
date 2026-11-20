@@ -258,36 +258,6 @@ public class ReservationService(
         };
     }
 
-    public async Task<ReservationResponseModel> CancelByLotAsync(long id, string reason)
-    {
-        var reservation = await pmsContext.Reservations.FirstOrDefaultAsync(r => r.Id == id)
-                          ?? throw new NotFoundException("Reservation not found.");
-        await lotScope.EnsureCanManageAsync(reservation.ParkingLotId);
-        if (string.IsNullOrWhiteSpace(reason))
-            throw new BadRequestException("A reason is required.");
-
-        if (reservation.Status == ReservationStatus.PendingDeposit)
-        {
-            await EndAsync(reservation, ReservationStatus.Expired, reason.Trim(), "Lot", lotScope.UserId);
-        }
-        else if (reservation.Status == ReservationStatus.Confirmed)
-        {
-            await EndAsync(reservation, ReservationStatus.LotCancelled, reason.Trim(), "Lot", lotScope.UserId);
-            // FR-RSV-09: the lot cancelled, so the whole deposit goes back
-            var held = await paymentService.DepositHeldAsync(reservation.Id);
-            await paymentService.RefundDepositAsync(reservation, held, $"Lot cancelled reservation {reservation.ReservationCode}", lotScope.UserId);
-        }
-        else
-        {
-            throw new BadRequestException("This reservation can no longer be cancelled.");
-        }
-
-        await pmsContext.SaveChangesAsync();
-        QueueReservationPush(reservation);
-        await inventory.FlushAsync();
-        return await ToModelAsync(reservation);
-    }
-
     public async Task<IReadOnlyList<ReservationResponseModel>> GetForLotAsync(int lotId, string status, DateTime? fromUtc, DateTime? toUtc)
     {
         await lotScope.EnsureCanOperateAsync(lotId);

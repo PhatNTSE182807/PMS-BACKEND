@@ -69,9 +69,6 @@ public interface IGateService
     /// <summary>One uploaded paper of the latest lost-ticket case.</summary>
     Task<(Stream Content, string ContentType)> GetLostTicketPaperAsync(long sessionId, string kind);
 
-    /// <summary>Manager only: close a ghost session; its fee is waived.</summary>
-    Task<SessionResponseModel> CloseAbnormallyAsync(long sessionId, string reason);
-
     /// <summary>Prepay through the app: an Exit Window starts once paid.</summary>
     Task<PaymentResponseModel> PayMySessionAsync(string userId, long sessionId, CreatePaymentModel model, PaymentRequestContext context);
 

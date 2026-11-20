@@ -188,21 +188,6 @@ public class ReservationAndPaymentServiceTests
     }
 
     [Fact]
-    public async Task Lot_Cancellation_Refunds_100_Percent()
-    {
-        var t = await new OperationsTestContext().SeedAsync();
-        var (reservation, _) = await t.ConfirmedReservationAsync(arrivalInMinutes: 20);
-        t.Lot.ManagerUserId = "manager-1";
-        await t.Db.SaveChangesAsync();
-        t.ActAs("manager-1", "Manager");
-
-        var cancelled = await t.Reservations.CancelByLotAsync(reservation.Id, "Bảo trì slot");
-
-        cancelled.Status.Should().Be(ReservationStatus.LotCancelled);
-        cancelled.RefundAmount.Should().Be(30_000);
-    }
-
-    [Fact]
     public async Task No_Show_Keeps_The_Deposit_And_Frees_The_Slot()
     {
         var t = await new OperationsTestContext().SeedAsync();

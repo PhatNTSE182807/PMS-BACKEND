@@ -159,24 +159,6 @@ public class UpdatePricingRuleModelValidator : AbstractValidator<UpdatePricingRu
     }
 }
 
-public class PricingSimulationRequestModelValidator : AbstractValidator<PricingSimulationRequestModel>
-{
-    public PricingSimulationRequestModelValidator()
-    {
-        RuleFor(x => x.ExitTime)
-            .GreaterThanOrEqualTo(x => x.EntryTime)
-            .WithMessage("Exit time must be greater than or equal to entry time.");
-
-        RuleFor(x => x.DepositAmount)
-            .GreaterThanOrEqualTo(0)
-            .WithMessage("Deposit amount must be greater than or equal to 0.");
-
-        RuleFor(x => x)
-            .Must(x => x.RuleId.HasValue || x.VehicleTypeId.HasValue || !string.IsNullOrWhiteSpace(x.VehicleTypeCode))
-            .WithMessage("At least one of RuleId, VehicleTypeId, or VehicleTypeCode must be provided for simulation.");
-    }
-}
-
 /// <summary>A draft holds a full set of rule values: they pass the same checks as a direct update.</summary>
 public class SavePricingRuleDraftModelValidator : AbstractValidator<SavePricingRuleDraftModel>
 {

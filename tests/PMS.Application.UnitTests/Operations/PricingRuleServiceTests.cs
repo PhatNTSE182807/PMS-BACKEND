@@ -287,53 +287,6 @@ public class PricingRuleServiceTests
     }
 
     [Fact]
-    public async Task SimulatePricingAsync_CalculatesSimulation_Correctly()
-    {
-        var (t, service) = await CreateTestSetupAsync();
-        var carType = await t.Db.VehicleTypes.FirstAsync(v => v.Code == "CAR_4");
-
-        // Rule: 15m grace, first 2h 35k, each next 1h 25k, lost ticket 150k
-        var rule = BuildRule(t.Lot.Id, carType.Id, "SIM-RULE", "Simulation Rule", status: "Active", effectiveFrom: t.Now.AddDays(-1));
-        rule.GraceMinutes = 15;
-        rule.FirstBlockMinutes = 120;
-        rule.FirstBlockPrice = 35_000;
-        rule.BlockMinutes = 60;
-        rule.BlockPrice = 25_000;
-        rule.MaxDailyFee = 350_000;
-        rule.LostTicketFee = 150_000;
-
-        t.Db.PricingRules.Add(rule);
-        await t.Db.SaveChangesAsync();
-
-        // Stay of 7 hours 15 minutes:
-        // First block (2h): 35,000
-        // Next 5h 15m (6 blocks of 1h): 6 * 25,000 = 150,000
-        // Gross total = 185,000
-        // Pre-booking deposit = 50,000
-        // Amount due = 185,000 - 50,000 = 135,000 VND
-        var entry = new DateTime(2026, 10, 23, 8, 30, 0, DateTimeKind.Utc);
-        var exit = new DateTime(2026, 10, 23, 15, 45, 0, DateTimeKind.Utc);
-
-        var simResult = await service.SimulatePricingAsync(t.Lot.Id, new PricingSimulationRequestModel
-        {
-            RuleId = rule.Id,
-            EntryTime = entry,
-            ExitTime = exit,
-            DepositAmount = 50_000,
-            IsLostTicket = false
-        });
-
-        simResult.DurationMinutes.Should().Be(435); // 7h 15m
-        simResult.WithinGrace.Should().BeFalse();
-        simResult.GrossFee.Should().Be(185_000);
-        simResult.DepositApplied.Should().Be(50_000);
-        simResult.DepositRefund.Should().Be(0);
-        simResult.AmountDue.Should().Be(135_000);
-        simResult.LostTicketFee.Should().Be(0);
-        simResult.Days.Should().HaveCount(1);
-    }
-
-    [Fact]
     public void CreatePricingRuleModelValidator_Validates_Correctly()
     {
         var validator = new CreatePricingRuleModelValidator();
