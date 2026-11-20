@@ -2,8 +2,10 @@
 
 ## How to book a bay
 
-Sign in, open a lot, pick a free booked bay of your vehicle's type on the 3D map, choose the
-vehicle and your arrival time, then choose whether to pay a deposit. Only one person can hold a
+Sign in, open a lot (Dashboard > Book Slot), choose your arrival time first (and your departure time
+for a scheduled booking), then pick a bay of your vehicle's type on the 3D map, choose the vehicle and
+whether to pay a deposit. The map shows each bay as it is expected to be at the time you chose (see
+"Choosing a bay for your time"). Only one person can hold a
 bay: if someone else takes the same bay first, the app tells you the bay is no longer available
 and you pick another one.
 
@@ -19,6 +21,14 @@ leave. A scheduled booking also has a departure time, so the bay is planned for 
 least 30 minutes and at most 24 hours. The same bay can be booked by another driver from 30 minutes
 after your departure time, so leave on time: a scheduled booking that is still inside after its
 departure time loses its deposit.
+
+## Choosing a bay for your time
+
+After you choose a time, the 3D map shows what each bay is expected to be at that time: free, about to
+be free, booked, or with a vehicle in it, based on the planned departure times of the vehicles parked or
+booked there. For an arrival soon, you can even pick a bay that has a vehicle in it now, as long as that
+vehicle is due to leave at least 30 minutes before your arrival. Two bookings of the same bay are always
+at least 30 minutes apart.
 
 ## Booking a motorbike bay
 
@@ -87,7 +97,10 @@ deducted). Leaving on time, or a pay-as-you-go booking, has the deposit deducted
 usual. A booking without a deposit just pays the extra time by the lot's price list. The app reminds
 you 15 minutes before the departure time; if your vehicle is still parked 5 minutes after it, the app
 tells you and the lot's staff are told too, because another driver may have booked your bay from 30
-minutes after your departure.
+minutes after your departure. If your vehicle is still in the bay 15 minutes after the departure time
+and another booking follows, the staff move it to a penalty bay and a penalty fee is added to your
+fee at check-out (the lot's price list sets it; standard 200,000 VND for a car, 50,000 VND for a
+motorbike). Your booking then no longer holds the bay.
 
 ## Your booking moved before you arrived
 
@@ -99,17 +112,22 @@ move your booking or compensate you (see the next section).
 
 ## When your booked bay is taken by another vehicle
 
-If another vehicle is parked in your booked bay, the app tells you. The booking is moved to another
-free bay of the same type, by the system or by the staff, and your first hour (first price block) is
-free. If no bay of your type is left, the booking is cancelled, you park in the walk-in area
-instead, your whole deposit is refunded to your wallet and a compensation is paid into your wallet.
-Each lot sets the compensation in its price list; the standard amount is 100,000 VND for a car and
-50,000 VND for a motorbike.
+If another vehicle is parked in your booked bay, the app tells you and the staff handle it in this
+order:
+1. They move the other vehicle out to a free penalty bay (or, when those are full, to a free walk-in
+   space), so your bay is yours again. That vehicle pays a penalty fee when it leaves.
+2. If it cannot be moved, your booking moves to another free bay of the same type and your first
+   hour (first price block) is free.
+3. If no bay of your type is left, the booking is cancelled, you park in the walk-in area instead,
+   your whole deposit is refunded to your wallet and a compensation is paid into your wallet. Each
+   lot sets the compensation in its price list; the standard amount is 100,000 VND for a car and
+   50,000 VND for a motorbike. There is no compensation while a bay is still free to move to.
 
 ## Why a booking can be refused
 
 Common reasons: the arrival time is in the past or more than 30 days ahead; the vehicle is not on
 your account or its papers are still waiting for review; the bay is for another vehicle type or out
-of service; the bay is already booked for part of that time; the lot is under maintenance,
+of service; the bay is already booked for part of that time (bookings of a bay must be 30 minutes apart); the
+lot is full and your arrival is within the next 2 hours; the lot is under maintenance,
 temporarily closed or has no manager yet; or you already have the maximum number of active
 bookings (2 per account, 1 per vehicle).

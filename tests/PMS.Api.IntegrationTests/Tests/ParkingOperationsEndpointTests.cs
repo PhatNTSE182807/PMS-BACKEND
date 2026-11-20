@@ -19,6 +19,7 @@ using PMS.API;
 using PMS.Api.IntegrationTests.Common;
 using PMS.Api.IntegrationTests.Helpers;
 using PMS.Application.Helpers;
+using PMS.Application.Helpers.Parking;
 using PMS.Application.Jobs;
 using PMS.Application.Models.Operations;
 using PMS.Application.Services.Payments;
@@ -276,9 +277,22 @@ public class ParkingOperationsEndpointTests : IDisposable
     public async Task Blacklisted_And_Low_Confidence_Plates_Wait_For_The_Staff()
     {
         var world = await SeedAsync();
-        var add = await world.Manager.PostAsync($"/api/manager/lots/{world.LotId}/plate-lists",
-            Json(new { listType = "Blacklist", plateNumber = "29A-666.66", reason = "Nợ phí", expiresAt = _clock.GetUtcNow().AddDays(30) }));
-        add.StatusCode.Should().Be(HttpStatusCode.OK);
+        // The lists have no API: entries come from the seeded data, so the test writes one directly
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PmsDbContext>();
+            db.PlateLists.Add(new PlateListEntry
+            {
+                ListType = PlateListType.Blacklist,
+                PlateNumber = "29A-666.66",
+                PlateNormalized = ParkingText.NormalizePlate("29A-666.66"),
+                ParkingLotId = world.LotId,
+                Reason = "Unpaid fees",
+                ExpiresAt = _clock.GetUtcNow().UtcDateTime.AddDays(30),
+                CreatedAt = _clock.GetUtcNow().UtcDateTime
+            });
+            await db.SaveChangesAsync();
+        }
 
         var blocked = await CheckInAsync(world, new { plateNumber = "29A-666.66", vehicleTypeId = world.CarTypeId, anprConfidence = 0.6 });
         blocked["outcome"]!.Value<string>().Should().Be("Blocked");

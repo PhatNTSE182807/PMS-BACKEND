@@ -14,15 +14,3 @@ public class LostTicketModelValidator : AbstractValidator<LostTicketModel>
     }
 }
 
-/// <summary>
-/// A Manager's decision on a session (lost-ticket approval or rejection, abnormal close). Whether a reason is
-/// required depends on the action and is checked by the service; the stored note holds 500 characters.
-/// </summary>
-public class SessionDecisionModelValidator : AbstractValidator<SessionDecisionModel>
-{
-    public SessionDecisionModelValidator()
-    {
-        RuleFor(x => x.Reason)
-            .MaximumLength(500).WithMessage("The reason must not exceed 500 characters.");
-    }
-}

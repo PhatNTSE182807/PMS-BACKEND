@@ -920,44 +920,6 @@ public class GateService(
         return buffer;
     }
 
-    public async Task<SessionResponseModel> CloseAbnormallyAsync(long sessionId, string reason)
-    {
-        var session = await pmsContext.ParkingSessions.FirstOrDefaultAsync(s => s.Id == sessionId)
-                      ?? throw new NotFoundException("Session not found.");
-        await lotScope.EnsureCanManageAsync(session.ParkingLotId);
-        if (string.IsNullOrWhiteSpace(reason))
-            throw new BadRequestException("A reason is required.");
-        if (session.Status is SessionStatus.PendingPayment or SessionStatus.LostTicketPending)
-            session.Status = SessionStatus.Active;
-        ParkingStateMachines.EnsureSession(session.Status, SessionStatus.AbnormalClosed);
-
-        session.Status = SessionStatus.AbnormalClosed;
-        session.ClosedNote = reason.Trim();
-        session.ExitTime = TrimToSecond(Now);
-        session.ExitOperatorUserId = lotScope.UserId;
-        session.UpdatedAt = Now;
-        await inventory.LeaveAsync(session.ZoneId, session.SlotId, session.ParkingLotId);
-
-        if (session.ReservationId != null)
-        {
-            var reservation = await pmsContext.Reservations.FirstOrDefaultAsync(r => r.Id == session.ReservationId);
-            if (reservation is { Status: ReservationStatus.CheckedIn })
-            {
-                reservation.Status = ReservationStatus.Completed;
-                reservation.CompletedAt = Now;
-            }
-        }
-
-        await pmsContext.SaveChangesAsync();
-        // An abnormal close frees the bay like a normal exit, and may be the one that empties the lot
-        await occupancy.ReleaseAsync(session.ParkingLotId);
-        QueueSessionPush(session);
-        await inventory.FlushAsync();
-        if (session.CustomerId != null)
-            notifications?.SessionCheckedOut(session.Id);
-        return await ToModelAsync(session);
-    }
-
     // ---- customer ---------------------------------------------------------------------------------
 
     public async Task<PaymentResponseModel> PayMySessionAsync(string userId, long sessionId, CreatePaymentModel model, PaymentRequestContext context)

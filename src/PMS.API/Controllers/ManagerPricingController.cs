@@ -166,12 +166,4 @@ public class ManagerPricingController(IPricingRuleService pricingRuleService, IP
         await draftService.DiscardDraftAsync(lotId, id, draftId);
         return Ok(ApiResult<bool>.Success(true));
     }
-
-    /// <summary>Simulates checkout price calculation under active tariffs (sandbox).</summary>
-    [HttpPost("simulate")]
-    [ProducesResponseType(typeof(ApiResult<PricingSimulationResultModel>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiResult<string>), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiResult<string>), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> SimulatePricingAsync(int lotId, [FromBody] PricingSimulationRequestModel model) =>
-        Ok(ApiResult<PricingSimulationResultModel>.Success(await pricingRuleService.SimulatePricingAsync(lotId, model)));
 }

@@ -11,12 +11,16 @@ public interface IKnowledgeRetriever
 }
 
 /// <summary>
-/// Searches by meaning (cosine similarity of embeddings) when the sections are embedded, otherwise
-/// by keywords, so the assistant keeps working when the model server is down or not installed.
+/// Hybrid search: by meaning (cosine similarity of embeddings) plus keywords, so a section that holds the exact
+/// words of the question ranks higher even when its embedding is only close. Vietnamese questions get the English
+/// help words of their parking terms first (<see cref="VietnameseText.WithEnglishTerms"/>), which matters for
+/// questions typed without accents. Without embeddings, or while the model server is down, it searches by keywords
+/// only, so the assistant keeps working.
 /// </summary>
 public sealed class KnowledgeRetriever(
     KnowledgeBase knowledge,
     ModelClient model,
+    AssistantOptions options,
     TimeProvider clock,
     ILogger<KnowledgeRetriever> logger) : IKnowledgeRetriever
 {
@@ -35,6 +39,8 @@ public sealed class KnowledgeRetriever(
     {
         await knowledge.EnsureReadyAsync(cancellationToken);
         var chunks = knowledge.Chunks;
+        // Keyword share of every section, with the English words of the Vietnamese terms added to the question
+        var keywords = KeywordSearch.Scores(chunks, VietnameseText.WithEnglishTerms(query));
 
         // The availability check is cached, so a server that is down costs no wait here
         if (knowledge.HasEmbeddings && clock.GetUtcNow() >= _semanticPausedUntil && await model.IsAvailableAsync(cancellationToken))
@@ -49,12 +55,13 @@ public sealed class KnowledgeRetriever(
                         _queryVectors.Clear();
                     _queryVectors[key] = vector;
                 }
+                // Ranked by meaning plus a share of the keyword match; Score stays the cosine for the MinScore check
                 var ranked = chunks
-                    .Select(c => new ScoredChunk(c, Cosine(vector, c.Embedding)))
-                    .OrderByDescending(s => s.Score)
+                    .Select((c, i) => new ScoredChunk(c, AnswerCache.Cosine(vector, c.Embedding), keywords[i]))
+                    .OrderByDescending(s => s.Score + options.KeywordWeight * s.KeywordScore)
                     .Take(take)
                     .ToList();
-                return new RetrievalResult(ranked, Semantic: true);
+                return new RetrievalResult(ranked, Semantic: true, vector);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {
@@ -63,21 +70,13 @@ public sealed class KnowledgeRetriever(
                     PauseAfterFailure.TotalSeconds, e.Message);
             }
         }
-        return new RetrievalResult(KeywordSearch.Rank(chunks, query, take), Semantic: false);
-    }
-
-    private static double Cosine(float[] a, float[] b)
-    {
-        if (a == null || b == null || a.Length != b.Length)
-            return 0;
-        double dot = 0, na = 0, nb = 0;
-        for (var i = 0; i < a.Length; i++)
-        {
-            dot += a[i] * b[i];
-            na += a[i] * a[i];
-            nb += b[i] * b[i];
-        }
-        return na == 0 || nb == 0 ? 0 : dot / (Math.Sqrt(na) * Math.Sqrt(nb));
+        var byKeyword = chunks
+            .Select((c, i) => new ScoredChunk(c, keywords[i], keywords[i]))
+            .Where(s => s.Score > 0)
+            .OrderByDescending(s => s.Score)
+            .Take(take)
+            .ToList();
+        return new RetrievalResult(byKeyword, Semantic: false);
     }
 }
 
@@ -92,21 +91,41 @@ public static partial class KeywordSearch
 
     public static IReadOnlyList<ScoredChunk> Rank(IReadOnlyList<KnowledgeChunk> chunks, string query, int take)
     {
-        var terms = Tokens(query).Where(t => !StopWords.Contains(t)).Distinct().ToList();
-        if (terms.Count == 0 || chunks.Count == 0)
-            return [];
-
-        var documents = chunks.Select(c => Tokens(c.EmbeddingText).ToHashSet()).ToList();
-        var idf = terms.ToDictionary(t => t,
-            t => Math.Log(1 + chunks.Count / (1.0 + documents.Count(d => d.Contains(t)))));
-        var best = terms.Sum(t => idf[t]);
-
+        var scores = Scores(chunks, query);
         return chunks
-            .Select((c, i) => new ScoredChunk(c, terms.Where(documents[i].Contains).Sum(t => idf[t]) / best))
+            .Select((c, i) => new ScoredChunk(c, scores[i], scores[i]))
             .Where(s => s.Score > 0)
             .OrderByDescending(s => s.Score)
             .Take(take)
             .ToList();
+    }
+
+    /// <summary>
+    /// For each section, the share (0 to 1) of the question's keywords it contains, weighted by how rare each word
+    /// is. Words found in no section at all (Vietnamese words next to their English terms, typos) are ignored, so
+    /// they do not lower every score.
+    /// </summary>
+    public static double[] Scores(IReadOnlyList<KnowledgeChunk> chunks, string query)
+    {
+        var scores = new double[chunks.Count];
+        if (chunks.Count == 0 || string.IsNullOrWhiteSpace(query))
+            return scores;
+
+        var documents = chunks.Select(c => Tokens(c.EmbeddingText).ToHashSet()).ToList();
+        var terms = Tokens(query)
+            .Where(t => !StopWords.Contains(t))
+            .Distinct()
+            .Select(t => (Term: t, Found: documents.Count(d => d.Contains(t))))
+            .Where(t => t.Found > 0)
+            .ToList();
+        if (terms.Count == 0)
+            return scores;
+
+        var idf = terms.ToDictionary(t => t.Term, t => Math.Log(1 + chunks.Count / (1.0 + t.Found)));
+        var best = idf.Values.Sum();
+        for (var i = 0; i < chunks.Count; i++)
+            scores[i] = terms.Where(t => documents[i].Contains(t.Term)).Sum(t => idf[t.Term]) / best;
+        return scores;
     }
 
     private static IEnumerable<string> Tokens(string text) =>

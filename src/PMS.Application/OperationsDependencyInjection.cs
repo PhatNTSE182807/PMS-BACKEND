@@ -35,7 +35,6 @@ public static class OperationsDependencyInjection
         services.AddScoped<IPricingRuleDraftService, PricingRuleDraftService>();
         services.AddScoped<IAccountDeletionRequestService, AccountDeletionRequestService>();
         services.AddScoped<IPricingHistoryService, PricingHistoryService>();
-        services.AddScoped<PlateListService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IRevenueReportService, RevenueReportService>();
         services.AddScoped<IAdminDashboardService, AdminDashboardService>();

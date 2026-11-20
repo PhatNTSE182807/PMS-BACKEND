@@ -432,48 +432,6 @@ public class ManagerPricingEndpointTests
     }
 
     [Fact]
-    public async Task SimulatePricing_WhenValid_ReturnsCalculation()
-    {
-        var (client, lot, carType) = await CreateManagerWithLotAsync();
-
-        var createResponse = await client.PostAsync($"/api/manager/lots/{lot.Id}/pricing-rules", new JsonContent(new CreatePricingRuleModel
-        {
-            Name = "Simulate Tariff",
-            VehicleTypeId = carType.Id,
-            ChargeModel = "Block",
-            GraceMinutes = 15,
-            FirstBlockMinutes = 120,
-            FirstBlockPrice = 35_000,
-            BlockMinutes = 60,
-            BlockPrice = 25_000,
-            MaxDailyFee = 350_000,
-            LostTicketFee = 150_000,
-            Status = "Active"
-        }));
-        var created = (await ResponseHelper.GetApiResultAsync<PricingRuleModel>(createResponse)).Result;
-
-        var entry = new DateTime(2026, 10, 23, 8, 30, 0, DateTimeKind.Utc);
-        var exit = new DateTime(2026, 10, 23, 15, 45, 0, DateTimeKind.Utc);
-
-        var response = await client.PostAsync($"/api/manager/lots/{lot.Id}/pricing-rules/simulate", new JsonContent(new PricingSimulationRequestModel
-        {
-            RuleId = created.Id,
-            EntryTime = entry,
-            ExitTime = exit,
-            DepositAmount = 50_000,
-            IsLostTicket = false
-        }));
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var apiResult = await ResponseHelper.GetApiResultAsync<PricingSimulationResultModel>(response);
-        CheckResponse.Succeeded(apiResult);
-        apiResult.Result.DurationMinutes.Should().Be(435);
-        apiResult.Result.GrossFee.Should().Be(185_000);
-        apiResult.Result.DepositApplied.Should().Be(50_000);
-        apiResult.Result.AmountDue.Should().Be(135_000);
-    }
-
-    [Fact]
     public async Task CreatePricingRule_WhenInvalidData_ReturnsBadRequest()
     {
         var (client, lot, _) = await CreateManagerWithLotAsync();

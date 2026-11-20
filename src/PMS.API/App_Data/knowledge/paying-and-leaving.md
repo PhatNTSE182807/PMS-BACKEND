@@ -7,7 +7,8 @@ payment), at the lot's counter, or in the app before you walk back to your vehic
 
 ## Payment methods
 
-At the exit lane or the counter you can pay in cash or by scanning a payment QR code. In the app
+At the exit lane or the counter you can pay in cash or by scanning a payment QR code (VNPay, or
+MoMo, whose QR code is scanned with the MoMo app). In the app
 you can pay with your XXIV wallet, VNPay or MoMo. Customers without an account can pay at the exit
 lane or the counter.
 

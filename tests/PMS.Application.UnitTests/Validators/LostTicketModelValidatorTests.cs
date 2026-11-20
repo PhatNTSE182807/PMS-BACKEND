@@ -8,7 +8,6 @@ namespace PMS.Application.UnitTests.Validators;
 public class LostTicketModelValidatorTests
 {
     private readonly LostTicketModelValidator _report = new();
-    private readonly SessionDecisionModelValidator _decision = new();
 
     [Fact]
     public void Report_WithReason_IsValid()
@@ -35,16 +34,4 @@ public class LostTicketModelValidatorTests
         _report.Validate(new LostTicketModel { Reason = new string('x', 501) }).IsValid.Should().BeFalse();
     }
 
-    [Fact]
-    public void Decision_WithoutReason_IsValid()
-    {
-        // An approval may come without remarks; the service asks for a reason only on rejection
-        _decision.Validate(new SessionDecisionModel()).IsValid.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Decision_WithTooLongReason_IsRejected()
-    {
-        _decision.Validate(new SessionDecisionModel { Reason = new string('x', 501) }).IsValid.Should().BeFalse();
-    }
 }

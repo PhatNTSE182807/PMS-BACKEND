@@ -6,7 +6,7 @@
 
 Gate operations · bookings with deposits · live 3D lot map · cash & online payments · plate recognition · AI help desk
 
-[Frontend repo](https://github.com/PhatNTSE182807/PMS-FRONTEND) · [API reference](docs/API_DOCUMENTATION.md) · [Requirements (SRS v1.6)](docs/SRS_v1.6.md) · [Demo data](docs/DEMO_DATA.md)
+[Frontend repo](https://github.com/PhatNTSE182807/PMS-FRONTEND) · [API reference](docs/API_DOCUMENTATION.md) · [Requirements (SRS v1.7)](docs/SRS_v1.7.docx) · [Demo data](docs/DEMO_DATA.md)
 
 </div>
 
@@ -172,7 +172,7 @@ Details: [docs/CI-CD.md](docs/CI-CD.md) (GitLab) · [docs/GITHUB-ACTIONS.md](doc
 
 | Document | Content |
 | --- | --- |
-| [SRS v1.6](docs/SRS_v1.6.md) | Full requirements, business rules and use cases — the source of truth |
+| [SRS v1.7](docs/SRS_v1.7.docx) | Full requirements, business rules and use cases — the source of truth |
 | [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) | Endpoints and contracts |
 | [DEMO_DATA.md](docs/DEMO_DATA.md) | Demo accounts and the seeded parking story |
 | [WORK_SCHEDULING.md](docs/WORK_SCHEDULING.md) · [PAYROLL.md](docs/PAYROLL.md) | Duty board, leave and pay |

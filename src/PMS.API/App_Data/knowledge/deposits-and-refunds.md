@@ -3,7 +3,8 @@
 ## How much the deposit is
 
 The deposit is a fixed amount per vehicle type, set by each lot. The standard deposit for a car is
-30,000 VND. The amount is shown before you confirm the booking.
+30,000 VND. The amount is shown before you confirm the booking. Motorbikes pay no deposit: motorbike
+bays are not booked ahead, they are claimed on the spot.
 
 ## Paying the deposit
 

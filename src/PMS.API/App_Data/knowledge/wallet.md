@@ -23,6 +23,7 @@ Withdraw the wallet balance in the app to a bank account or a MoMo account.
 
 ## Wallet history
 
-The wallet screen shows the balance, any amount held for a vehicle about to leave, and recent
-transactions: top-ups, payments, refunds, compensations and withdrawals. Refunds are listed as
+The wallet screen shows the balance, any amount held for a vehicle about to leave, and the full
+history of up to the last 500 transactions: top-ups, payments, refunds, compensations and
+withdrawals, each with the balance before and after it. Refunds are listed as
 refunds, with the booking they came from.
