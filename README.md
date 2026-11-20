@@ -1,18 +1,10 @@
 <div align="center">
 
-# 🅿️ XXIV Parking — Backend API
+# XXIV Parking — Backend API
 
 **Multi-lot parking management, from the entry barrier to the end-of-day report.**
 
 Gate operations · bookings with deposits · live 3D lot map · cash & online payments · plate recognition · AI help desk
-
-![.NET](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet&logoColor=white)
-![C#](https://img.shields.io/badge/C%23-13-239120?logo=csharp&logoColor=white)
-![SQL Server](https://img.shields.io/badge/SQL%20Server-2022-CC2927?logo=microsoftsqlserver&logoColor=white)
-![SignalR](https://img.shields.io/badge/SignalR-real--time-0078D4)
-![Hangfire](https://img.shields.io/badge/Hangfire-jobs-4B8BBE)
-![Azure](https://img.shields.io/badge/Azure-App%20Service-0078D4?logo=microsoftazure&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
 
 [Frontend repo](https://github.com/PhatNTSE182807/PMS-FRONTEND) · [API reference](docs/API_DOCUMENTATION.md) · [Requirements (SRS v1.6)](docs/SRS_v1.6.md) · [Demo data](docs/DEMO_DATA.md)
 
@@ -20,7 +12,7 @@ Gate operations · bookings with deposits · live 3D lot map · cash & online pa
 
 ---
 
-## ✨ What it does
+## What it does
 
 XXIV Parking runs a chain of parking lots. Cars and motorbikes enter and leave through staffed lanes,
 customers book bays ahead from a 3D map, every fee is priced by time blocks, and every cent of cash
@@ -28,10 +20,10 @@ and online money is tracked until a Manager signs it off.
 
 | Who | What they get |
 | --- | --- |
-| 🚗 **Customer** (User / Guest) | Live 3D map of free bays · bookings by arrival time with an optional deposit · motorbike "park now" · wallet with VNPay / MoMo top-ups · pay in the app before leaving · vehicle registration & verification · parking history · directions to the lot · AI chat assistant |
-| 🧑‍✈️ **Staff** (gate & counter) | Check-in / check-out lanes with camera plate reads · POS with cash drawer · lost tickets with ID papers · exceptions & alerts · vehicle verification queue · duty board |
-| 🧑‍💼 **Manager** (per lot) | Lot console · pricing rules, drafts and history · reservations & booked-bay cases · approval queue (Maker-Checker) · Staff accounts · weekly work schedules · lot revenue |
-| 🛡️ **Admin** (chain-wide) | Lots, zones and slots · Manager & customer accounts · revenue reports · live capacity · payroll · parking simulation for demos |
+| **Customer** (User / Guest) | Live 3D map of free bays · bookings by arrival time with an optional deposit · motorbike "park now" · wallet with VNPay / MoMo top-ups · pay in the app before leaving · vehicle registration & verification · parking history · directions to the lot · AI chat assistant |
+| **Staff** (gate & counter) | Check-in / check-out lanes with camera plate reads · POS with cash drawer · lost tickets with ID papers · exceptions & alerts · vehicle verification queue · duty board |
+| **Manager** (per lot) | Lot console · pricing rules, drafts and history · reservations & booked-bay cases · approval queue (Maker-Checker) · Staff accounts · weekly work schedules · lot revenue |
+| **Admin** (chain-wide) | Lots, zones and slots · Manager & customer accounts · revenue reports · live capacity · payroll · parking simulation for demos |
 
 ### Highlights
 
@@ -47,7 +39,7 @@ and online money is tracked until a Manager signs it off.
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -92,7 +84,7 @@ flowchart LR
 
 ---
 
-## 🧰 Tech stack
+## Tech stack
 
 | Area | Choice |
 | --- | --- |
@@ -109,7 +101,7 @@ flowchart LR
 
 ---
 
-## 🚀 Quick start
+## Quick start
 
 **Requirements:** .NET 9 SDK, SQL Server or LocalDB (Windows), optionally Docker.
 
@@ -150,7 +142,7 @@ Settings live in `src/PMS.API/appsettings*.json`; override them with environment
 
 ---
 
-## 🧪 Tests
+## Tests
 
 ```bash
 dotnet build PMS.sln
@@ -163,7 +155,7 @@ report: [tests/README.md](tests/README.md).
 
 ---
 
-## 🔄 CI/CD
+## CI/CD
 
 | Stage | When | What |
 | --- | --- | --- |
@@ -176,7 +168,7 @@ Details: [docs/CI-CD.md](docs/CI-CD.md) (GitLab) · [docs/GITHUB-ACTIONS.md](doc
 
 ---
 
-## 📚 Documentation
+## Documentation
 
 | Document | Content |
 | --- | --- |
@@ -189,7 +181,7 @@ Details: [docs/CI-CD.md](docs/CI-CD.md) (GitLab) · [docs/GITHUB-ACTIONS.md](doc
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 - Branch from `develop` as `features/<feature-name>`; use the same name in the frontend repo when a feature touches both.
 - Conventional Commits in English (`feat(gate): …`, `fix(payments): …`).
