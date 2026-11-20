@@ -59,9 +59,14 @@ public sealed class KnowledgeChunk
     public float[] Embedding { get; set; }
 }
 
-public sealed record ScoredChunk(KnowledgeChunk Chunk, double Score);
+/// <summary>
+/// A help section found for a question. <see cref="Score"/> is the cosine similarity (or the keyword score when
+/// there are no embeddings); <see cref="KeywordScore"/> is the share of the question's keywords the section holds.
+/// </summary>
+public sealed record ScoredChunk(KnowledgeChunk Chunk, double Score, double KeywordScore = 0);
 
-public sealed record RetrievalResult(IReadOnlyList<ScoredChunk> Chunks, bool Semantic);
+/// <summary>The sections found and, after a semantic search, the question's vector (reused by the answer cache).</summary>
+public sealed record RetrievalResult(IReadOnlyList<ScoredChunk> Chunks, bool Semantic, float[] QueryVector = null);
 
 /// <summary>Events streamed to the chat widget, in order: sources, deltas, then done (or error).</summary>
 public abstract record AssistantEvent;

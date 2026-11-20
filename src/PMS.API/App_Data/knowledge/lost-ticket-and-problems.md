@@ -20,14 +20,20 @@ app instead of a paper ticket.
 
 ## The camera read the wrong plate
 
-The entry and exit lanes read plates with a camera. When the camera is not sure, or the plate at the
-exit does not match the plate at the entry, the barrier stays closed and the staff check the vehicle
-before letting it through. Stay at the lane and follow the staff's instructions.
+The entry and exit lanes read plates with a camera, and the staff check the plate before opening the
+barrier: for a booking at the entry it must match the booking's registered plate, and at the exit it
+must match the plate the vehicle entered with. When the camera is not sure or reads a wrong plate, the
+staff type the correct plate themselves; if it still does not match, the barrier stays closed while
+they check the vehicle. Stay at the lane and follow the staff's instructions.
 
 ## The lot is full
 
-When the walk-in spaces for your vehicle type are full, walk-in vehicles cannot enter. Check another
-lot's free spaces in the app, or book a car bay in advance.
+The app labels each lot and vehicle type by how full it is: "Almost full" from 80% of the spaces in
+use (parked or held), and "Full" when no space is left; a full lot shows "This lot is full right now"
+on its map. When the walk-in spaces for your vehicle type are full, walk-in vehicles cannot enter and a
+motorbike bay cannot be claimed until one frees up ("The motorbike floor is full"). A car booking with
+an arrival in the next 2 hours is refused while no bay of its type is free, but a later arrival can
+still be booked. Check another lot's free spaces in the app, or book a car bay for a later time.
 
 ## Parking history
 

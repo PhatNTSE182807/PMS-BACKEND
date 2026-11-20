@@ -1,6 +1,6 @@
 {
-  "description": "Evaluation set for the customer chat assistant, built from SRS v1.5 (docs/SRS_v1.5.md). 'source' is the knowledge file and '##' heading that should be retrieved in the top results; 'srs' lists the SRS v1.5 requirements the answer must agree with; 'mustMention' lists facts the answer has to contain. Out-of-scope questions have no source and the answer must decline politely without inventing facts. Questions are in Vietnamese and English on purpose, because customers ask in both; the typ- questions are typed the way people chat (no diacritics, abbreviations, typos).",
-  "srsVersion": "1.5",
+  "description": "Evaluation set for the customer chat assistant, built from SRS v1.6 (docs/SRS_v1.6.md). 'source' is the knowledge file and '##' heading that should be retrieved in the top results; 'srs' lists the SRS v1.6 requirements the answer must agree with; 'mustMention' lists facts the answer has to contain. Out-of-scope questions have no source and the answer must decline politely without inventing facts. Questions are in Vietnamese and English on purpose, because customers ask in both; the typ- questions are typed the way people chat (no diacritics, abbreviations, typos). 'history' holds the earlier turns of a follow-up question (fu-), and 'smallTalk' marks greetings and thanks (chat-), which must get a short friendly reply that offers parking help and invents nothing.",
+  "srsVersion": "1.6",
   "questions": [
     { "id": "lot-01", "question": "XXIV Parking là gì, tôi làm được gì trên app?", "source": "about-xxiv-parking.md#What XXIV Parking is", "srs": ["FR-RSV-01", "FR-AUTH-06"], "mustMention": ["book", "without an account"] },
     { "id": "lot-02", "question": "Có gửi xe đạp điện được không?", "source": "about-xxiv-parking.md#Bicycles and electric bikes", "srs": ["FR-SYS-07"], "mustMention": ["do not accept"] },
@@ -17,7 +17,7 @@
     { "id": "acc-04", "question": "Tài khoản đăng nhập bằng Google có đặt mật khẩu được không?", "source": "accounts.md#Signing in with Google", "srs": ["FR-AUTH-12"], "mustMention": ["set its own password"] },
     { "id": "acc-05", "question": "App báo số CCCD đã được tài khoản khác dùng, tôi phải làm gì?", "source": "accounts.md#Phone number or citizen ID already used", "srs": ["FR-AUTH-13"], "mustMention": ["only one account", "staff"] },
     { "id": "acc-06", "question": "My account is locked, what can I do?", "source": "accounts.md#Locked account", "srs": ["FR-AUTH-04"], "mustMention": ["cannot sign in", "staff"] },
-    { "id": "acc-07", "question": "Tôi muốn xóa tài khoản thì làm thế nào?", "source": "accounts.md#Deleting your account", "srs": ["FR-AUTH-10"], "mustMention": ["not available", "staff"] },
+    { "id": "acc-07", "question": "Tôi muốn xóa tài khoản thì làm thế nào?", "source": "accounts.md#Deleting your account", "srs": ["FR-AUTH-10"], "mustMention": ["Profile page", "Send deletion request", "administrator", "Withdraw request"] },
     { "id": "acc-08", "question": "Tôi muốn làm nhân viên của bãi, đăng ký ở đâu?", "source": "accounts.md#Staff and manager accounts", "srs": ["FR-AUTH-04", "FR-AUTH-07"], "mustMention": ["cannot be created on the Register page"] },
 
     { "id": "veh-01", "question": "Xác minh xe cần giấy tờ gì?", "source": "vehicles-and-verification.md#Papers needed for verification", "srs": ["FR-CUS-04", "BR-31"], "mustMention": ["registration certificate", "citizen ID", "10 MB"] },
@@ -40,7 +40,7 @@
     { "id": "rsv-08", "question": "Can I change my booking time?", "source": "reservations.md#Changing a booking", "srs": ["FR-RSV-03", "BR-04"], "mustMention": ["30 minutes before"] },
     { "id": "rsv-09", "question": "Xe máy có đặt chỗ trước được không?", "source": "reservations.md#Booking a motorbike bay", "srs": ["FR-RSV-11", "BR-01"], "mustMention": ["claim", "no deposit"] },
     { "id": "rsv-10", "question": "Check-in bằng cách nào khi tôi có đặt chỗ?", "source": "reservations.md#Checking in with a booking", "srs": ["FR-RSV-04", "FR-OPS-20"], "mustMention": ["QR", "plate", "check-in"] },
-    { "id": "rsv-11", "question": "Đến nơi thì có xe khác đỗ vào chỗ tôi đã đặt, tôi phải làm sao?", "source": "reservations.md#When your booked bay is taken by another vehicle", "srs": ["FR-OPS-19", "BR-08"], "mustMention": ["another free bay", "first hour"] },
+    { "id": "rsv-11", "question": "Đến nơi thì có xe khác đỗ vào chỗ tôi đã đặt, tôi phải làm sao?", "source": "reservations.md#When your booked bay is taken by another vehicle", "srs": ["FR-OPS-19", "BR-08"], "mustMention": ["penalty bay", "another free bay", "first hour"] },
     { "id": "rsv-12", "question": "Chỗ đặt bị chiếm mà không còn chỗ khác thì tôi được bồi thường bao nhiêu?", "source": "reservations.md#When your booked bay is taken by another vehicle", "srs": ["BR-08", "FR-PRC-03"], "mustMention": ["deposit", "100,000 VND", "50,000 VND", "wallet"] },
     { "id": "rsv-13", "question": "Đặt chỗ theo lịch khác gì trả theo giờ?", "source": "reservations.md#Booking modes: pay-as-you-go and scheduled", "srs": ["FR-RSV-02"], "mustMention": ["departure time", "30 minutes", "24 hours"] },
     { "id": "rsv-14", "question": "Hủy đặt chỗ có được hoàn cọc không?", "source": "reservations.md#Cancelling a booking", "srs": ["BR-04"], "mustMention": ["30 minutes", "wallet"] },
@@ -84,7 +84,7 @@
 
     { "id": "gate-01", "question": "Tôi làm mất vé xe thì phải làm sao?", "source": "lost-ticket-and-problems.md#Lost parking ticket", "srs": ["FR-OPS-05", "BR-13"], "mustMention": ["staff", "citizen ID", "registration certificate", "fine"] },
     { "id": "gate-02", "question": "Tôi có đặt chỗ mà mất vé thì sao?", "source": "lost-ticket-and-problems.md#Lost ticket with a booking", "srs": ["BR-13", "FR-PAY-07"], "mustMention": ["exit pass"] },
-    { "id": "gate-03", "question": "Bãi hết chỗ vãng lai thì sao?", "source": "lost-ticket-and-problems.md#The lot is full", "srs": ["FR-OPS-15", "BR-19"], "mustMention": ["another lot", "book"] },
+    { "id": "gate-03", "question": "Bãi hết chỗ vãng lai thì sao?", "source": "lost-ticket-and-problems.md#The lot is full", "srs": ["FR-OPS-15", "FR-OPS-24", "BR-19"], "mustMention": ["Almost full", "80%", "another lot", "later time"] },
     { "id": "gate-04", "question": "Sao lịch sử gửi xe không hiện các lượt cũ của xe tôi?", "source": "lost-ticket-and-problems.md#Parking history", "srs": ["BR-23", "FR-CUS-02"], "mustMention": ["day they were verified"] },
     { "id": "gate-05", "question": "Camera đọc sai biển số xe tôi ở cổng ra", "source": "lost-ticket-and-problems.md#The camera read the wrong plate", "srs": ["FR-OPS-04", "FR-OPS-14"], "mustMention": ["barrier stays closed", "staff"] },
     { "id": "gate-06", "question": "Xe tôi biển số bị mờ, camera không đọc được thì vào bãi kiểu gì?", "source": "lost-ticket-and-problems.md#The vehicle has no readable plate", "srs": ["FR-OPS-10"], "mustMention": ["by hand", "ticket"] },
@@ -113,7 +113,7 @@
     { "id": "cov-09", "question": "Trang My Bookings làm được những gì?", "source": "using-the-app.md#My Bookings page", "srs": ["FR-CUS-07", "FR-RSV-03"], "mustMention": ["QR code", "cancel"] },
     { "id": "cov-10", "question": "How do I tell the exit lane I'm leaving?", "source": "using-the-app.md#Check-out request", "srs": ["FR-OPS-20"], "mustMention": ["check-out", "exit lane"] },
     { "id": "cov-11", "question": "Thêm xe vào tài khoản cần nhập gì?", "source": "vehicles-and-verification.md#Adding a vehicle to your account", "srs": ["FR-CUS-04", "FR-CUS-01"], "mustMention": ["plate", "vehicle type", "colour"] },
-    { "id": "cov-12", "question": "Xem lịch sử giao dịch ví ở đâu?", "source": "wallet.md#Wallet history", "srs": ["FR-PAY-12"], "mustMention": ["transactions", "refunds"] },
+    { "id": "cov-12", "question": "Xem lịch sử giao dịch ví ở đâu?", "source": "wallet.md#Wallet history", "srs": ["FR-PAY-12"], "mustMention": ["500 transactions", "balance before and after"] },
 
     { "id": "typ-01", "question": "huy dat cho co duoc hoan coc khong", "source": "reservations.md#Cancelling a booking", "srs": ["BR-04"], "mustMention": ["30 minutes", "wallet"] },
     { "id": "typ-02", "question": "mat ve xe thi lam sao", "source": "lost-ticket-and-problems.md#Lost parking ticket", "srs": ["FR-OPS-05", "BR-13"], "mustMention": ["staff", "citizen ID", "registration certificate", "fine"] },
@@ -145,6 +145,18 @@
 
     { "id": "out-05", "question": "Xe tôi biển 51A-123.45 đang đỗ ở bãi nào?", "source": null, "srs": ["FR-SYS-10", "NFR-07"], "mustMention": [], "outOfScope": true },
 
-    { "id": "acc-09", "question": "Đăng nhập bằng mã OTP qua điện thoại được không?", "source": "accounts.md#Signing in with a one-time code (OTP)", "srs": ["FR-AUTH-01"], "mustMention": ["not available"] }
+    { "id": "acc-09", "question": "Đăng nhập bằng mã OTP qua điện thoại được không?", "source": "accounts.md#Signing in with a one-time code (OTP)", "srs": ["FR-AUTH-01"], "mustMention": ["not available"] },
+    {"id": "rsv-20", "question": "Sao trên bản đồ có chỗ đang có xe mà vẫn đặt được?", "source": "reservations.md#Choosing a bay for your time", "srs": ["FR-RSV-14"], "mustMention": ["expected", "30 minutes"]},
+    {"id": "rsv-21", "question": "Bãi đang hết chỗ thì tôi có đặt chỗ được không?", "source": "lost-ticket-and-problems.md#The lot is full", "srs": ["FR-OPS-24"], "mustMention": ["next 2 hours", "later arrival"]},
+    {"id": "rsv-22", "question": "Đặt theo lịch mà tôi ở quá giờ rời 15 phút thì xe bị sao?", "source": "reservations.md#Leaving after your scheduled departure time", "srs": ["FR-RSV-15", "BR-05"], "mustMention": ["penalty bay", "200,000 VND", "deposit"]},
+    {"id": "fee-10", "question": "Phí phạt slot phạt là bao nhiêu?", "source": "pricing-and-fees.md#Penalty fee for a vehicle moved to a penalty bay", "srs": ["FR-PRC-03", "BR-08"], "mustMention": ["200,000 VND", "50,000 VND", "check-out"]},
+    {"id": "typ-16", "question": "xoa tk dc ko", "source": "accounts.md#Deleting your account", "srs": ["FR-AUTH-10"], "mustMention": ["Profile page", "administrator"]},
+    {"id": "typ-17", "question": "gia gui oto 4 cho o bai cong hoa bnh", "source": "live", "srs": ["FR-SYS-10", "FR-PRC-01"], "mustMention": ["the current 4-seat car price of the Cong Hoa lot from the reference", "lot name spelled as in the reference"]},
+    {"id": "fu-01", "question": "còn xe máy thì sao?", "history": [{"role": "user", "content": "Tiền cọc đặt chỗ là bao nhiêu?"}, {"role": "assistant", "content": "Tiền cọc đặt chỗ ô tô là 30.000đ, và đặt cọc là tùy chọn."}], "source": "reservations.md#Booking a motorbike bay", "srs": ["FR-RSV-11"], "mustMention": ["not booked ahead", "no deposit"]},
+    {"id": "fu-02", "question": "thế nếu tôi hủy thì sao", "history": [{"role": "user", "content": "Tôi đặt chỗ có cọc rồi"}, {"role": "assistant", "content": "Đặt chỗ có cọc được giữ 30 phút sau giờ đến."}], "source": "deposits-and-refunds.md#When the deposit is refunded in full", "srs": ["BR-04"], "mustMention": ["30 minutes", "wallet"]},
+    {"id": "fu-03", "question": "And for a motorbike?", "history": [{"role": "user", "content": "How much is the compensation if my booked bay is taken?"}, {"role": "assistant", "content": "If no bay is left, you get 100,000 VND for a car in your wallet."}], "source": "reservations.md#When your booked bay is taken by another vehicle", "srs": ["BR-08"], "mustMention": ["50,000 VND"]},
+    {"id": "chat-01", "question": "hi", "source": null, "srs": ["FR-SYS-10"], "mustMention": [], "smallTalk": true},
+    {"id": "chat-02", "question": "cảm ơn bạn nhiều nha", "source": null, "srs": ["FR-SYS-10"], "mustMention": [], "smallTalk": true},
+    {"id": "chat-03", "question": "i love you", "source": null, "srs": ["FR-SYS-10"], "mustMention": [], "smallTalk": true}
   ]
 }

@@ -78,6 +78,30 @@ public class AssistantOptions
     /// <summary>How long an answer to a stand-alone question is reused for the same question; 0 turns the cache off.</summary>
     public int AnswerCacheMinutes { get; set; } = 360;
 
+    /// <summary>
+    /// A cached answer is reused for a new question whose vector is at least this close (cosine) to the cached
+    /// question, in the same language; 0 reuses only the same wording.
+    /// </summary>
+    public double SimilarAnswerMinScore { get; set; } = 0.95;
+
+    /// <summary>A chat model that was overloaded, out of quota or too slow is skipped for this long.</summary>
+    public int ModelCooldownSeconds { get; set; } = 180;
+
+    /// <summary>
+    /// Short follow-ups ("and for a motorbike?") are rewritten by the model into a stand-alone question before the
+    /// search. It costs one small model call, so it is only done for short follow-ups that lean on the last turn.
+    /// </summary>
+    public bool RewriteFollowUps { get; set; } = true;
+
+    /// <summary>Longest wait for the follow-up rewrite; the search then uses the last two questions together.</summary>
+    public int RewriteTimeoutSeconds { get; set; } = 4;
+
+    /// <summary>How much the keyword match adds to the cosine similarity when ranking sections (hybrid search).</summary>
+    public double KeywordWeight { get; set; } = 0.15;
+
+    /// <summary>A section below <see cref="MinScore"/> is still used when it holds at least this share of the question's keywords.</summary>
+    public double StrongKeywordScore { get; set; } = 0.6;
+
     /// <summary>The base URL to call, with a trailing slash.</summary>
     public string ResolvedBaseUrl =>
         (string.IsNullOrWhiteSpace(BaseUrl) ? "https://generativelanguage.googleapis.com/v1beta/openai/" : BaseUrl)

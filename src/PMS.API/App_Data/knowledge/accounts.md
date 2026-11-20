@@ -32,7 +32,7 @@ if it has expired.
 ## Changing the password or the profile
 
 Signed-in customers change their name, phone number, citizen ID number, avatar and password on the
-Profile page. Changing the password needs the current password.
+Profile page. The avatar picture can be up to 10 MB. Changing the password needs the current password.
 
 ## Phone number or citizen ID already used
 
@@ -47,8 +47,13 @@ account was locked by mistake, contact the staff at a lot.
 
 ## Deleting your account
 
-Deleting an account is not available in the app yet. Personal data is kept and deleted under the
-privacy rules; ask the staff at a lot if you want your account closed.
+Ask for your account to be deleted on the Profile page: in the "Delete Account" card, add a reason if
+you like ("Reason (optional)") and press "Send deletion request". An administrator is told, together
+with anything still open on the account (a parked vehicle, upcoming bookings, money in the wallet),
+and closes the account by locking it; a closed account can no longer sign in. You can have one
+request waiting at a time and can take it back with "Withdraw request" until it is handled. Collect
+your vehicle, cancel upcoming bookings and withdraw the wallet balance before asking. Personal data
+is then kept and removed under the privacy rules.
 
 ## Staff and manager accounts
 
