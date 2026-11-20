@@ -40,6 +40,13 @@ made before the change. Customers get a notification when a lot changes its pric
 While your vehicle is parked, the parked-vehicle card in the app shows how long it has been parked
 and the fee so far, after the deposit.
 
+## Penalty fee for a vehicle moved to a penalty bay
+
+A vehicle parked in someone else's booked bay, or a scheduled booking still in its bay 15 minutes after
+its departure time when another booking follows, is moved by the staff to a penalty bay (or a free
+walk-in space). It then pays a penalty fee on top of the parking fee at check-out. Each lot sets the
+amount in its price list; the standard amount is 200,000 VND for a car and 50,000 VND for a motorbike.
+
 ## Who parks for free
 
 Parking is free only for vehicles on a lot's free list (for example emergency or official vehicles)

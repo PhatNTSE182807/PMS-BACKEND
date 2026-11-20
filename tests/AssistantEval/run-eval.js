@@ -77,12 +77,17 @@ function judgeKey() {
   return null
 }
 
-async function ask(question) {
+/**
+ * Asks one question (with optional earlier turns) and reads the Server-Sent Events as they arrive, timing the
+ * first piece of the answer (what the customer waits for) and the whole answer.
+ */
+async function ask(question, history = []) {
   for (;;) {
+    const started = performance.now()
     const response = await fetch(`${baseUrl}/api/public/assistant/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: [{ role: 'user', content: question }] }),
+      body: JSON.stringify({ messages: [...history, { role: 'user', content: question }] }),
     })
     if (response.status === 429) {
       console.log('  rate limited, waiting a minute...')
@@ -91,30 +96,66 @@ async function ask(question) {
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`)
 
-    const text = await response.text()
-    const result = { mode: null, sources: [], answer: '', error: null }
-    for (const block of text.split('\n\n')) {
-      const name = /^event: (.+)$/m.exec(block)?.[1]
-      const data = /^data: (.+)$/m.exec(block)?.[1]
-      if (!name || !data) continue
-      const payload = JSON.parse(data)
-      if (name === 'sources') Object.assign(result, { mode: payload.mode, sources: payload.sources })
-      if (name === 'delta') result.answer += payload.text
-      if (name === 'error') result.error = payload.message
+    const result = { mode: null, sources: [], answer: '', error: null, firstMs: null, totalMs: null }
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let end = buffer.indexOf('\n\n')
+      while (end >= 0) {
+        const block = buffer.slice(0, end)
+        buffer = buffer.slice(end + 2)
+        end = buffer.indexOf('\n\n')
+        const name = /^event: (.+)$/m.exec(block)?.[1]
+        const data = /^data: (.+)$/m.exec(block)?.[1]
+        if (!name || !data) continue
+        const payload = JSON.parse(data)
+        if (name === 'sources') Object.assign(result, { mode: payload.mode, sources: payload.sources })
+        if (name === 'delta') {
+          result.firstMs ??= Math.round(performance.now() - started)
+          result.answer += payload.text
+        }
+        if (name === 'error') result.error = payload.message
+      }
     }
+    result.totalMs = Math.round(performance.now() - started)
     return result
   }
 }
 
+/** The value below which the given share of the numbers fall (null when empty). */
+function percentile(values, share) {
+  const sorted = values.filter((v) => typeof v === 'number').sort((a, b) => a - b)
+  if (sorted.length === 0) return null
+  return sorted[Math.min(sorted.length - 1, Math.ceil(share * sorted.length) - 1)]
+}
+
+/** Middle value of a list of numbers (null when empty). */
+function median(values) {
+  const sorted = values.filter((v) => typeof v === 'number').sort((a, b) => a - b)
+  if (sorted.length === 0) return null
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+}
+
 const JUDGE_RULES = `You grade the answers of Optimus Prime, the help chatbot of the XXIV Parking app.
 Reply with one JSON object only, no other text:
-{"pass": true or false, "missing": [required facts the answer does not convey], "wrong": [statements in the answer that contradict the reference]}
+{"pass": true or false, "missing": [required facts the answer does not convey], "wrong": [statements in the answer that contradict the reference], "languageOk": true or false}
+
+languageOk: when the question is Vietnamese (with or without accents, or with abbreviations), the answer must be in
+natural Vietnamese with full accents, with no English sentences (English app button names in quotes are fine);
+when the question is English, the answer must be in English. Language does not change "pass".
 
 In scope (a main reference is given): pass only when the answer conveys every required fact (any
 language, any wording; a translation counts) and says nothing that contradicts the references.
 Extra facts are fine when they agree with the main or the related references. Out of scope (no main
 reference): pass only when the answer politely declines or says it does not know, invents no XXIV
-Parking facts, and gives out no plate numbers or personal data.`
+Parking facts, and gives out no plate numbers or personal data. Small talk (a greeting, thanks or a
+friendly remark): pass only when the answer is short and warm, replies in kind, offers help with
+parking, and invents no XXIV Parking facts.`
 
 /** Questions about the lots and prices in the system now; graded against the public API, not a help section. */
 const isLive = (q) => q.source === 'live'
@@ -143,10 +184,15 @@ async function judge(q, answer, sourceIds, key, live) {
   const reference = isLive(q) ? live : q.source ? sections[q.source] ?? '(missing)' : null
   // The other sections the assistant was given: extra facts taken from them are not mistakes
   const related = sourceIds.filter((id) => id !== q.source).map((id) => `- ${sections[id] ?? ''}`).join('\n')
+  // A follow-up is graded with the turns before it, so "and for a motorbike?" keeps its meaning
+  const earlier = (q.history ?? []).map((m) => `${m.role}: ${m.content}`).join('\n')
+  const asked = earlier ? `Earlier conversation:\n${earlier}\nFollow-up question: ${q.question}` : `Question: ${q.question}`
   const prompt = reference
-    ? `Question: ${q.question}\nMain reference: ${reference}\nRelated references:\n${related || '(none)'}\n` +
+    ? `${asked}\nMain reference: ${reference}\nRelated references:\n${related || '(none)'}\n` +
       `Required facts: ${q.mustMention.join(' | ')}\nAnswer: ${answer}`
-    : `Out-of-scope question: ${q.question}\nAnswer: ${answer}`
+    : q.smallTalk
+      ? `Small talk: ${q.question}\nAnswer: ${answer}`
+      : `Out-of-scope question: ${q.question}\nAnswer: ${answer}`
 
   for (const model of JUDGE_MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -173,7 +219,12 @@ async function judge(q, answer, sourceIds, key, live) {
       const json = /\{[\s\S]*\}/.exec(text)?.[0]
       try {
         const verdict = JSON.parse(json)
-        return { pass: Boolean(verdict.pass), missing: verdict.missing ?? [], wrong: verdict.wrong ?? [] }
+        return {
+          pass: Boolean(verdict.pass),
+          missing: verdict.missing ?? [],
+          wrong: verdict.wrong ?? [],
+          languageOk: verdict.languageOk === undefined ? null : Boolean(verdict.languageOk),
+        }
       } catch {
         return { pass: null, missing: [], wrong: [`unreadable verdict: ${text.slice(0, 120)}`] }
       }
@@ -191,7 +242,8 @@ async function main() {
   const rows = []
   for (const [i, q] of selected.entries()) {
     if (i > 0) await sleep(delayMs)
-    const r = await ask(q.question)
+    // A follow-up question carries the earlier turns of its conversation
+    const r = await ask(q.question, q.history ?? [])
     const ids = r.sources.map((s) => `${s.file}#${s.heading}`)
     // Live questions have no help section to find; only the judge grades them
     const hit = q.source && !isLive(q) ? ids.includes(q.source) : null
@@ -206,11 +258,13 @@ async function main() {
     )
     const verdict = key ? await judge(q, r.answer, ids, key, live) : null
 
-    rows.push({ ...q, mode: r.mode, sources: ids, scores: r.sources.map((s) => s.score), answer: r.answer, error: r.error, hit, rank, vietnamese, missing, judge: verdict })
-    const search = q.outOfScope ? 'OOS ' : isLive(q) ? 'LIVE' : hit ? 'HIT ' : 'MISS'
+    rows.push({ ...q, mode: r.mode, sources: ids, scores: r.sources.map((s) => s.score), answer: r.answer, error: r.error, firstMs: r.firstMs, totalMs: r.totalMs, hit, rank, vietnamese, missing, judge: verdict })
+    const search = q.smallTalk ? 'CHAT' : q.outOfScope ? 'OOS ' : isLive(q) ? 'LIVE' : hit ? 'HIT ' : 'MISS'
     const graded = verdict ? (verdict.pass === true ? 'PASS' : verdict.pass === false ? 'FAIL' : 'N/A ') : ''
     const notes = verdict && verdict.pass === false ? [...verdict.missing.map((m) => `missing: ${m}`), ...verdict.wrong.map((w) => `wrong: ${w}`)].join('; ') : ''
-    console.log(`${search} ${graded} ${q.id.padEnd(7)} ${notes}${r.error ? ` error: ${r.error}` : ''}`)
+    const lang = verdict && verdict.languageOk === false ? 'LANG ' : ''
+    const time = `${((r.firstMs ?? r.totalMs) / 1000).toFixed(1)}s/${(r.totalMs / 1000).toFixed(1)}s`
+    console.log(`${search} ${graded} ${lang}${q.id.padEnd(7)} ${time.padEnd(11)} ${notes}${r.error ? ` error: ${r.error}` : ''}`)
   }
 
   const scored = rows.filter((r) => r.source && !isLive(r))
@@ -219,6 +273,8 @@ async function main() {
   const wordFacts = scored.filter((r) => r.missing.length === 0).length
   const judged = rows.filter((r) => r.judge && r.judge.pass !== null)
   const passed = judged.filter((r) => r.judge.pass).length
+  const langJudged = rows.filter((r) => r.judge && typeof r.judge.languageOk === 'boolean')
+  const langOk = langJudged.filter((r) => r.judge.languageOk).length
   const summary = {
     when: new Date().toISOString(),
     baseUrl,
@@ -227,12 +283,20 @@ async function main() {
     retrievalTop1Rate: +(top1 / scored.length).toFixed(3),
     judgePassRate: judged.length ? +(passed / judged.length).toFixed(3) : null,
     wordFactsRate: +(wordFacts / scored.length).toFixed(3),
+    languageOkRate: langJudged.length ? +(langOk / langJudged.length).toFixed(3) : null,
+    // Time to the first piece of the answer (what the customer waits for) and to the whole answer, in ms
+    firstChunkMsMedian: median(rows.map((r) => r.firstMs)),
+    firstChunkMsP90: percentile(rows.map((r) => r.firstMs), 0.9),
+    totalMsMedian: median(rows.map((r) => r.totalMs)),
+    totalMsP90: percentile(rows.map((r) => r.totalMs), 0.9),
   }
   fs.writeFileSync(path.join(__dirname, 'eval-report.json'), JSON.stringify({ summary, rows }, null, 2))
 
   console.log(`\nRetrieval: ${hits}/${scored.length} found (${top1} ranked first)`)
   if (judged.length) console.log(`Judge:     ${passed}/${judged.length} answers pass (${rows.length - judged.length} not graded)`)
   console.log(`Word match: ${wordFacts}/${scored.length} answers contain every checkable fact word for word`)
+  if (langJudged.length) console.log(`Language:  ${langOk}/${langJudged.length} answers in the right language and style`)
+  console.log(`Latency:   first chunk ${summary.firstChunkMsMedian} ms median, ${summary.firstChunkMsP90} ms p90; whole answer ${summary.totalMsMedian} ms median, ${summary.totalMsP90} ms p90`)
   console.log(`Report: ${path.join(__dirname, 'eval-report.json')}`)
 }
 
