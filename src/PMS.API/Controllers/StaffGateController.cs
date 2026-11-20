@@ -15,7 +15,7 @@ namespace PMS.API.Controllers;
 [Route("api/staff")]
 [Authorize(Roles = "Staff,Manager,Admin")]
 [RequireOnShift]
-public class StaffGateController(IGateService gateService, IReservationService reservationService, PlateListService plateLists, CashDrawerService cashDrawers) : ApiController
+public class StaffGateController(IGateService gateService, IReservationService reservationService, CashDrawerService cashDrawers) : ApiController
 {
     /// <summary>The signed-in Staff's cash drawer at the lot: float, cash taken and the running cash total.</summary>
     [HttpGet("lots/{lotId:int}/cash-drawer")]
@@ -86,11 +86,6 @@ public class StaffGateController(IGateService gateService, IReservationService r
     [HttpGet("lots/{lotId:int}/reservations/lookup")]
     public async Task<IActionResult> LookupReservationAsync(int lotId, [FromQuery] string code = null, [FromQuery] string qr = null, [FromQuery] string plate = null) =>
         Ok(ApiResult<GateReservationLookupModel>.Success(await reservationService.LookupForGateAsync(lotId, code, qr, plate)));
-
-    /// <summary>Whitelist / Blacklist in force for the lot (read only for Staff).</summary>
-    [HttpGet("lots/{lotId:int}/plate-lists")]
-    public async Task<IActionResult> GetPlateListsAsync(int lotId, [FromQuery] string listType = null) =>
-        Ok(ApiResult<IReadOnlyList<PlateListEntryModel>>.Success(await plateLists.GetAsync(lotId, listType)));
 
     /// <summary>All gate checks; "Created" opens the barrier, "Blocked" lists what the Staff must resolve.</summary>
     [HttpPost("lots/{lotId:int}/check-in")]
