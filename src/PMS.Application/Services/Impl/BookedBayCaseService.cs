@@ -344,12 +344,12 @@ public class BookedBayCaseService(
     }
 
     /// <summary>
-    /// Team rule (2026-11-17): a vehicle still parked on its scheduled booking <see cref="ParkingOptions.OverstayTowTime"/>
-    /// after the planned departure is towed to a penalty bay and owes the penalty at check-out. The tow comes before the
-    /// next booking of the bay may check in (turnover 30 minutes, check-in 15 minutes early). When another booking waits
-    /// for the bay a case opens for the lot's Staff; while the parking simulation runs the system tows on its own, with or
-    /// without a next booking. Only a vehicle simply parked is towed: one paying or driving out is left alone.
-    /// Returns how many were towed.
+    /// Team rules (2026-11-17, 2026-11-23): a vehicle still parked on its scheduled booking
+    /// <see cref="ParkingOptions.OverstayTowTime"/> after the planned departure opens a case for the lot's Staff when
+    /// another booking waits for the bay, so they can tow it before that booking checks in. At
+    /// <see cref="ParkingOptions.OverstayAutoTowTime"/> (at once while the parking simulation runs) the system tows it to
+    /// a penalty bay, with or without a next booking, and it owes the penalty at check-out. Only a vehicle simply parked
+    /// is towed: one paying or driving out is left alone. Returns how many were towed.
     /// </summary>
     public async Task<int> TowOverstaysAsync(int? lotId = null)
     {
@@ -366,6 +366,15 @@ public class BookedBayCaseService(
                                                             && r.DepartureTime != null && r.DepartureTime <= cutoff))
             .ToListAsync();
 
+        // Past the Staff's time: the bookings whose vehicle the system tows now
+        var autoCutoff = Now - parkingOptions.OverstayAutoTowTime;
+        var bookingIds = overdue.Select(s => s.ReservationId!.Value).ToList();
+        var autoTow = (await pmsContext.Reservations.AsNoTracking()
+                .Where(r => bookingIds.Contains(r.Id) && (parkingOptions.IsSimulating || r.DepartureTime <= autoCutoff))
+                .Select(r => r.Id)
+                .ToListAsync())
+            .ToHashSet();
+
         var towed = 0;
         foreach (var session in overdue)
         {
@@ -378,7 +387,7 @@ public class BookedBayCaseService(
             var bayCase = (nextSoon ? await OpenIfBookedAsync(session.Id) : null)
                           ?? await pmsContext.BookedBayCases.FirstOrDefaultAsync(c => c.SessionId == session.Id && c.SlotId == bayId
                                                                                        && c.Status == BookedBayCaseStatus.Open);
-            if (!parkingOptions.IsSimulating)
+            if (!autoTow.Contains(session.ReservationId!.Value))
                 continue;
 
             var next = bayCase == null ? null : await pmsContext.Reservations.FirstOrDefaultAsync(r => r.Id == bayCase.ReservationId);
@@ -401,6 +410,11 @@ public class BookedBayCaseService(
                 ResolveAsTowed(bayCase, toBay, fee, SystemActor, null);
                 await pmsContext.SaveChangesAsync();
                 notifications?.BookedBayCaseChanged(bayCase.Id, NotificationTypes.VehicleTowed);
+            }
+            else
+            {
+                // No booking waits for the bay, so no case tells the owner and the Staff
+                notifications?.SessionTowed(session.Id);
             }
             if (next != null)
                 QueueReservation(next);

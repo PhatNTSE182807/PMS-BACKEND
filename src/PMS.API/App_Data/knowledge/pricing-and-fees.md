@@ -43,8 +43,9 @@ and the fee so far, after the deposit.
 ## Penalty fee for a vehicle moved to a penalty bay
 
 A vehicle parked in someone else's booked bay, or a scheduled booking still in its bay 15 minutes after
-its departure time when another booking follows, is moved by the staff to a penalty bay (or a free
-walk-in space). It then pays a penalty fee on top of the parking fee at check-out. Each lot sets the
+its departure time when another booking follows, may be moved by the staff to a penalty bay (or a free
+walk-in space). A scheduled booking still in its bay 30 minutes after its departure time is moved
+automatically, even when no other booking follows. It then pays a penalty fee on top of the parking fee at check-out. Each lot sets the
 amount in its price list; the standard amount is 200,000 VND for a car and 50,000 VND for a motorbike.
 
 ## Who parks for free
