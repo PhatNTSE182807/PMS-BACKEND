@@ -379,3 +379,6 @@ CLAUDE.md
 **/App_Data/knowledge-index/
 # Output of tests/AssistantEval/run-eval.js
 tests/AssistantEval/eval-report.json
+
+# Project documents: kept locally, never pushed
+/docs/
