@@ -595,7 +595,7 @@ public class ReservationService(
                 return Forecast(slot.Id, BayForecastState.Free, true);
             var frees = vehicles.Select(v => BayForecast.FreeFrom(v, gap, Now)).ToList();
             if (frees.All(f => f != null && f <= arrival))
-                return new BayForecastModel { SlotId = slot.Id, State = BayForecastState.FreeingUp, Bookable = true, FreeFrom = Utc(frees.Max()!.Value) };
+                return new BayForecastModel { SlotId = slot.Id, State = BayForecastState.FreeingUp, Bookable = true, FreeFrom = Utc(frees.Max()!.Value), ParkedThen = parkedThen };
             return new BayForecastModel { SlotId = slot.Id, State = BayForecastState.Occupied, Bookable = !closeToArrival, ParkedThen = parkedThen };
         }).ToList();
 

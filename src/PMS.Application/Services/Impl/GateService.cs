@@ -514,6 +514,12 @@ public class GateService(
                 refunded = await paymentService.RefundDepositAsync(reservation, deposit, "The booked bay was taken by another vehicle.", lotScope.UserId, toWallet: true);
             await pmsContext.SaveChangesAsync();
         }
+        if (bayTaken)
+        {
+            // Both bays changed in the save above: the maps get their new state with the next flush
+            inventory.TouchSlot(lotId, bookedBayId);
+            inventory.TouchSlot(lotId, replacementBay?.Id);
+        }
         if (bayTaken && bookedBays != null)
             await bookedBays.ResolveAtGateAsync(reservation, takenBySessionId!.Value, bookedBayId!.Value, replacementBay?.Id, refunded);
 
