@@ -6,7 +6,7 @@
 
 Gate operations · bookings with deposits · live 3D lot map · cash & online payments · plate recognition · AI help desk
 
-[Frontend repo](https://github.com/PhatNTSE182807/PMS-FRONTEND) · [API reference](docs/API_DOCUMENTATION.md) · [Requirements (SRS v1.7)](docs/SRS_v1.7.docx) · [Demo data](docs/DEMO_DATA.md)
+[Frontend repo](https://github.com/PhatNTSE182807/PMS-FRONTEND)
 
 </div>
 
@@ -112,7 +112,7 @@ dotnet run --project src/PMS.API
 ```
 
 On start the API applies migrations, creates the database and — in Development — seeds the demo accounts and
-activity described in [docs/DEMO_DATA.md](docs/DEMO_DATA.md).
+activity.
 
 | URL | What |
 | --- | --- |
@@ -164,19 +164,12 @@ report: [tests/README.md](tests/README.md).
 | docker | `develop`, `main`, tags | build the API image |
 | deploy | push to `production` | publish and zip-deploy to Azure App Service, then wait for `/swagger` |
 
-Details: [docs/CI-CD.md](docs/CI-CD.md) (GitLab) · [docs/GITHUB-ACTIONS.md](docs/GITHUB-ACTIONS.md) (GitHub mirror).
-
 ---
 
 ## Documentation
 
 | Document | Content |
 | --- | --- |
-| [SRS v1.7](docs/SRS_v1.7.docx) | Full requirements, business rules and use cases — the source of truth |
-| [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) | Endpoints and contracts |
-| [DEMO_DATA.md](docs/DEMO_DATA.md) | Demo accounts and the seeded parking story |
-| [WORK_SCHEDULING.md](docs/WORK_SCHEDULING.md) · [PAYROLL.md](docs/PAYROLL.md) | Duty board, leave and pay |
-| [LOT_PERFORMANCE_API.md](docs/LOT_PERFORMANCE_API.md) | Revenue and lot performance reports |
 | [tools/anpr](tools/anpr/README.md) | Training and running the plate reader |
 
 ---
