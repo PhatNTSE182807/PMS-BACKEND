@@ -3,7 +3,7 @@ namespace PMS.Application.Models.DutySchedule;
 /// <summary>One line of a payslip: the base salary, a deduction, extra hours or an adjustment.</summary>
 public class PayLineModel
 {
-    /// <summary>"Base", "Absence", "UnpaidLeave", "ExtraHours", "Hours", "Adjustment" or "Simulated".</summary>
+    /// <summary>"Base", "Absence", "Late", "UnpaidLeave", "ExtraHours", "Hours", "Adjustment", "NetFloor" or "Simulated".</summary>
     public string Kind { get; set; }
     public string Label { get; set; }
     public decimal Quantity { get; set; }
@@ -44,6 +44,10 @@ public class PayrollReportModel
     public decimal UnpaidTotal { get; init; }
     public decimal PaidTotal { get; init; }
     public decimal SimulatedTotal { get; init; }
+    /// <summary>Leave requests of the month still waiting: the month cannot be paid until they are decided.</summary>
+    public int PendingLeaveRequests { get; init; }
+    /// <summary>Shifts of the month not closed yet: the month cannot be paid until they are.</summary>
+    public int OpenShifts { get; init; }
     public IReadOnlyList<PaySlipModel> Slips { get; init; } = [];
 }
 

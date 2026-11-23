@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using PMS.Application.Common.Email;
 using PMS.Application.Exceptions;
 using PMS.Application.Helpers;
+using PMS.Application.Helpers.Parking;
 using PMS.Application.Models;
 using PMS.Application.Models.Admin;
 using PMS.Application.Models.User;
@@ -23,7 +24,8 @@ public class UserService(
     IConfiguration configuration,
     PmsDbContext pmsContext = null,
     IEmailService emailService = null,
-    IGoogleTokenValidator googleTokenValidator = null)
+    IGoogleTokenValidator googleTokenValidator = null,
+    TimeProvider clock = null)
     : IUserService
 {
     private const string LoginOtpPurpose = "LoginOtp";
@@ -767,6 +769,12 @@ public class UserService(
             throw new BadRequestException("Cannot deactivate an Administrator account.");
         }
 
+        if (!isActive && pmsContext != null && await pmsContext.DutyShiftAttendances.AnyAsync(a =>
+                a.Status == "Working" && a.CheckOutAt == null && pmsContext.Employees.Any(e => e.Id == a.EmployeeId && e.UserId == targetUserId)))
+        {
+            throw new BadRequestException("This person is on shift now. Deactivate the account after the shift ends.");
+        }
+
         targetUser.IsActive = isActive;
         // Accounts created before activation was dropped can be unblocked from the admin list
         if (isActive) targetUser.EmailConfirmed = true;
@@ -789,6 +797,10 @@ public class UserService(
             if (employee != null)
             {
                 employee.Status = isActive ? "Active" : "Inactive";
+                // The last day they are paid for; a reactivated account has none
+                employee.TerminationDate = isActive ? null : employee.TerminationDate
+                    ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime,
+                        ParkingText.FindTimeZone("SE Asia Standard Time")));
                 employee.UpdatedAt = DateTime.UtcNow;
             }
 

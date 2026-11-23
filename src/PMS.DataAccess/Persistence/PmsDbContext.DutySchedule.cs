@@ -16,6 +16,7 @@ public partial class PmsDbContext
     public virtual DbSet<WorkLeaveBalance> WorkLeaveBalances { get; set; }
     public virtual DbSet<PaySlip> PaySlips { get; set; }
     public virtual DbSet<PayAdjustment> PayAdjustments { get; set; }
+    public virtual DbSet<EmploymentTypeChange> EmploymentTypeChanges { get; set; }
 
     private static void ConfigureDutySchedule(ModelBuilder b)
     {
@@ -103,6 +104,16 @@ public partial class PmsDbContext
             e.Property(x => x.PaidAt).HasPrecision(3);
             e.Property(x => x.CreatedAt).HasPrecision(3);
             e.Property(x => x.UpdatedAt).HasPrecision(3);
+        });
+        b.Entity<EmploymentTypeChange>(e =>
+        {
+            e.ToTable("EmploymentTypeChanges");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.EmployeeId, x.EffectiveFrom });
+            e.Property(x => x.FromType).IsRequired().HasMaxLength(20).IsUnicode(false);
+            e.Property(x => x.ToType).IsRequired().HasMaxLength(20).IsUnicode(false);
+            e.Property(x => x.ChangedByUserId).HasMaxLength(450);
+            e.Property(x => x.CreatedAt).HasPrecision(3);
         });
         b.Entity<PayAdjustment>(e =>
         {
