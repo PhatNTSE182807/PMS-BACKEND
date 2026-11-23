@@ -1,10 +1,13 @@
+using PMS.Application.Helpers.Parking;
+
 namespace PMS.Application.Models.Operations;
 
 /// <summary>
 /// Parking simulation: an Admin demo mode that runs the clock-based rules in seconds instead of hours and
 /// minutes, so a whole stay, a booking hold or an exit window can be shown in a few seconds. It applies to
 /// every lot. While it is on, one pricing block of every rule lasts <see cref="BlockSeconds"/> (the block
-/// price stays the same) and there is no daily cap; turning it off goes back to the normal rules.
+/// price stays the same) and there is no daily cap; time parked before it was turned on keeps its normal price.
+/// Turning it off goes back to the normal rules.
 /// The object is replaced as a whole, never edited in place, so readers always see one consistent state.
 /// </summary>
 public class ParkingSimulationSettings
@@ -35,6 +38,16 @@ public class ParkingSimulationSettings
 
     /// <summary>Time to leave after paying at the counter or in the app.</summary>
     public int ExitWindowSeconds { get; set; } = 15;
+
+    /// <summary>
+    /// When this run was turned on and each block length it has used since, oldest first, so changing the length
+    /// never prices the seconds already gone again. Empty while the simulation is off.
+    /// </summary>
+    public List<SimulatedRate> Rates { get; set; } = [];
+
+    /// <summary>The rates to price with; settings without any count from each vehicle's entry.</summary>
+    public IReadOnlyList<SimulatedRate> EffectiveRates() =>
+        Rates is { Count: > 0 } ? Rates : [new SimulatedRate(DateTime.MinValue, BlockSeconds)];
 
     public ParkingSimulationSettings Copy() => (ParkingSimulationSettings)MemberwiseClone();
 }

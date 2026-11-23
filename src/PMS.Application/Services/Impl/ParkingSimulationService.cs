@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PMS.Application.Exceptions;
+using PMS.Application.Helpers.Parking;
 using PMS.Application.Models.Operations;
 using PMS.DataAccess.Persistence;
 using PMS.DataAccess.Persistence.Entities;
@@ -45,7 +46,8 @@ public class ParkingSimulationService(PmsDbContext pmsContext, ParkingOptions op
             DepositPaymentSeconds = model.DepositPaymentSeconds,
             EarlyArrivalSeconds = model.EarlyArrivalSeconds,
             CancelRefundSeconds = model.CancelRefundSeconds,
-            ExitWindowSeconds = model.ExitWindowSeconds
+            ExitWindowSeconds = model.ExitWindowSeconds,
+            Rates = NextRates(options.Simulation, model)
         };
 
         var row = await pmsContext.SystemSettings.FirstOrDefaultAsync(s => s.SettingKey == SettingKey);
@@ -73,8 +75,28 @@ public class ParkingSimulationService(PmsDbContext pmsContext, ParkingOptions op
 
     public async Task LoadAsync()
     {
-        var row = await pmsContext.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.SettingKey == SettingKey);
-        options.Simulation = Parse(row?.SettingValue) ?? new ParkingSimulationSettings();
+        var row = await pmsContext.SystemSettings.FirstOrDefaultAsync(s => s.SettingKey == SettingKey);
+        var settings = Parse(row?.SettingValue) ?? new ParkingSimulationSettings();
+        // Saved before the start was recorded: it counts from now, so no stay is priced in seconds from its entry
+        if (settings.Enabled && settings.Rates is not { Count: > 0 })
+        {
+            settings.Rates = [new SimulatedRate(Now, settings.BlockSeconds)];
+            row.SettingValue = JsonSerializer.Serialize(settings);
+            await pmsContext.SaveChangesAsync();
+        }
+        options.Simulation = settings;
+    }
+
+    /// <summary>Turning on starts a new run; a new block length applies from now; off clears the run.</summary>
+    private List<SimulatedRate> NextRates(ParkingSimulationSettings current, UpdateParkingSimulationModel model)
+    {
+        if (!model.Enabled)
+            return [];
+        if (current is not { Enabled: true, Rates.Count: > 0 })
+            return [new SimulatedRate(Now, model.BlockSeconds)];
+        return current.Rates[^1].BlockSeconds == model.BlockSeconds
+            ? [.. current.Rates]
+            : [.. current.Rates, new SimulatedRate(Now, model.BlockSeconds)];
     }
 
     /// <summary>The saved settings, or null when there are none or they cannot be read.</summary>

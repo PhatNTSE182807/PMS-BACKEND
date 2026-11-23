@@ -1087,14 +1087,14 @@ public class GateService(
         var breakdown = session.SessionType == SessionType.Whitelist
             ? new FeeBreakdown((int)Math.Ceiling((Now - session.EntryTime).TotalMinutes), 0, false, [])
             : options.Simulation is { Enabled: true } simulation
-                ? FeeCalculator.CalculateSimulated(tariff, Utc(session.EntryTime), Now, timeZone, simulation.BlockSeconds)
+                ? FeeCalculator.CalculateSimulated(tariff, Utc(session.EntryTime), Now, timeZone, simulation.EffectiveRates())
                 : FeeCalculator.Calculate(tariff, Utc(session.EntryTime), Now, timeZone);
         if (session.FirstHourWaived && breakdown.Total > 0)
         {
             // BR-08: the booked bay was taken, so the first hour (one block while simulating) is on the house
             var entry = Utc(session.EntryTime);
             var firstHour = options.Simulation is { Enabled: true } sim
-                ? FeeCalculator.CalculateSimulated(tariff, entry, Min(Now, entry.AddSeconds(sim.BlockSeconds)), timeZone, sim.BlockSeconds)
+                ? FeeCalculator.CalculateSimulatedFirstBlock(tariff, entry, Now, timeZone, sim.EffectiveRates())
                 : FeeCalculator.Calculate(tariff, entry, Min(Now, entry.AddHours(1)), timeZone);
             breakdown = breakdown with { Total = Math.Max(0, breakdown.Total - firstHour.Total) };
         }
