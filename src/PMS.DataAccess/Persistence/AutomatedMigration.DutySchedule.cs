@@ -93,5 +93,13 @@ public static partial class AutomatedMigration
                 CONSTRAINT FK_PayAdjustments_Employee FOREIGN KEY (EmployeeId) REFERENCES dbo.Employees(Id));
             CREATE INDEX IX_PayAdjustments_Employee_Month ON dbo.PayAdjustments(EmployeeId, Month);
         END;
+        IF OBJECT_ID('dbo.EmploymentTypeChanges','U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.EmploymentTypeChanges (Id int IDENTITY PRIMARY KEY, EmployeeId int NOT NULL, EffectiveFrom date NOT NULL,
+                FromType varchar(20) NOT NULL, ToType varchar(20) NOT NULL, ChangedByUserId nvarchar(450) NULL,
+                CreatedAt datetime2(3) NOT NULL,
+                CONSTRAINT FK_EmploymentTypeChanges_Employee FOREIGN KEY (EmployeeId) REFERENCES dbo.Employees(Id));
+            CREATE INDEX IX_EmploymentTypeChanges_Employee ON dbo.EmploymentTypeChanges(EmployeeId, EffectiveFrom);
+        END;
         """);
 }

@@ -136,6 +136,18 @@ public partial class Employee
     public string EmploymentType { get; set; } = "FullTime";
 }
 
+/// <summary>A Staff member's switch between full-time and backup: pay follows the type of each date.</summary>
+public class EmploymentTypeChange
+{
+    public int Id { get; set; }
+    public int EmployeeId { get; set; }
+    public DateOnly EffectiveFrom { get; set; }
+    public string FromType { get; set; }
+    public string ToType { get; set; }
+    public string ChangedByUserId { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
 /// <summary>An amount added to or taken from a later payslip to correct an earlier one.</summary>
 public class PayAdjustment
 {

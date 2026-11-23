@@ -488,6 +488,24 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
             CheckPattern(map, employeeId.Value, pattern.EffectiveFrom);
         }
 
+        // Approved leave in the later weeks still holds: the person stays off those days and the shift shows as empty
+        if (employeeId is int newEmployee)
+        {
+            var leaves = await db.DutyLeaveRequests.Where(r => r.EmployeeId == newEmployee && r.Status == Approved && r.ToDate > date).ToListAsync();
+            foreach (var leave in leaves)
+                for (var d = leave.FromDate > date ? leave.FromDate : date.AddDays(1); d <= leave.ToDate; d = d.AddDays(1))
+                {
+                    if (IsoDay(d) != day || DutySlots.HasThreeShifts(d) != DutySlots.HasThreeShifts(date)) continue;
+                    var workDate = d;
+                    if (await db.DutyOverrides.AnyAsync(o => o.ParkingLotId == lotId && o.WorkDate == workDate && o.Slot == slot)) continue;
+                    db.DutyOverrides.Add(new DutyOverride
+                    {
+                        ParkingLotId = lotId, WorkDate = d, Slot = slot, EmployeeId = null, LeaveRequestId = leave.Id,
+                        Reason = "Leave", CreatedByUserId = scope.UserId, CreatedAt = Now,
+                    });
+                }
+        }
+
         // The pattern now decides this date; one-day changes made by hand on it are dropped (leave ones stay)
         var change = await db.DutyOverrides.SingleOrDefaultAsync(o => o.ParkingLotId == lotId && o.WorkDate == date && o.Slot == slot);
         if (change != null && change.LeaveRequestId == null) db.DutyOverrides.Remove(change);

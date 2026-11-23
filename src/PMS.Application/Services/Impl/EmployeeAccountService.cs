@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PMS.Application.Exceptions;
+using PMS.Application.Helpers.Parking;
 using PMS.Application.Models.Account;
 using PMS.Application.Models.Admin;
 using PMS.DataAccess.Identity;
@@ -12,12 +13,17 @@ namespace PMS.Application.Services.Impl;
 public class EmployeeAccountService(
     UserManager<ApplicationUser> userManager,
     IUserService userService,
-    PmsDbContext pmsContext)
+    PmsDbContext pmsContext,
+    TimeProvider clock = null)
     : IEmployeeAccountService
 {
     private const string ManagerRole = "Manager";
 
     private const string StaffRole = "Staff";
+
+    /// <summary>Today in Vietnam, the calendar payroll runs on.</summary>
+    private DateOnly PayToday => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(
+        (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime, ParkingText.FindTimeZone("SE Asia Standard Time")));
 
     /* Admin -> Manager ---------------------------------------------- */
 
@@ -189,7 +195,14 @@ public class EmployeeAccountService(
         await UpdateDetailsAsync(user, model);
         if (!string.IsNullOrWhiteSpace(model.EmploymentType))
         {
-            employee.EmploymentType = EmploymentTypeOrDefault(model.EmploymentType);
+            var type = EmploymentTypeOrDefault(model.EmploymentType);
+            if (type != employee.EmploymentType)
+                pmsContext.EmploymentTypeChanges.Add(new EmploymentTypeChange
+                {
+                    EmployeeId = employee.Id, EffectiveFrom = PayToday, FromType = employee.EmploymentType ?? "FullTime", ToType = type,
+                    ChangedByUserId = managerId, CreatedAt = DateTime.UtcNow,
+                });
+            employee.EmploymentType = type;
             employee.UpdatedAt = DateTime.UtcNow;
             await pmsContext.SaveChangesAsync();
         }
@@ -200,6 +213,7 @@ public class EmployeeAccountService(
     {
         var (user, employee, _) = await FindManagedStaffAsync(managerId, staffId);
         var lot = await FindManagedLotAsync(managerId, model.ParkingLotId);
+        if (employee.ParkingLotId != lot.Id) await EnsureNotOnShiftAsync(employee, "Move them to another lot");
 
         employee.ParkingLotId = lot.Id;
         employee.UpdatedAt = DateTime.UtcNow;
@@ -217,17 +231,17 @@ public class EmployeeAccountService(
     }
 
     /// <summary>A Staff member checked in to a shift keeps their account until the shift ends.</summary>
-    private async Task EnsureNotOnShiftAsync(Employee employee)
+    private async Task EnsureNotOnShiftAsync(Employee employee, string action = "Deactivate the account")
     {
         if (await pmsContext.DutyShiftAttendances.AnyAsync(a => a.EmployeeId == employee.Id && a.Status == "Working" && a.CheckOutAt == null))
-            throw new BadRequestException($"{employee.FullName} is on shift now. Deactivate the account after the shift ends.");
+            throw new BadRequestException($"{employee.FullName} is on shift now. {action} after the shift ends.");
     }
 
     public async Task<bool> DeleteStaffAsync(string managerId, string staffId)
     {
         var (user, employee, _) = await FindManagedStaffAsync(managerId, staffId);
         await EnsureNotOnShiftAsync(employee);
-        employee.TerminationDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        employee.TerminationDate = PayToday;
         await SetActiveAsync(user, false, "Terminated");
         return true;
     }
@@ -323,6 +337,8 @@ public class EmployeeAccountService(
         if (employee != null)
         {
             employee.Status = employeeStatus;
+            // The last day they are paid for; a reactivated account has none
+            employee.TerminationDate = isActive ? null : employee.TerminationDate ?? PayToday;
             employee.UpdatedAt = DateTime.UtcNow;
             await pmsContext.SaveChangesAsync();
         }

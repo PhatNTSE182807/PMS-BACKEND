@@ -105,10 +105,12 @@ public partial class DutyScheduleService
     /// <summary>The POS check: the Staff user is checked in to a shift that has not ended.</summary>
     public async Task<bool> IsOnShiftAsync(string userId)
     {
-        var employeeId = await db.Employees.AsNoTracking().Where(e => e.UserId == userId).Select(e => (int?)e.Id).FirstOrDefaultAsync();
-        if (employeeId == null) return false;
+        var employee = await db.Employees.AsNoTracking().Where(e => e.UserId == userId)
+            .Select(e => new { e.Id, e.ParkingLotId, e.Status }).FirstOrDefaultAsync();
+        if (employee == null || employee.Status != ActiveStatus) return false;
+        if (!await identity.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive)) return false;
         var open = await db.DutyShiftAttendances.AsNoTracking()
-            .Where(a => a.EmployeeId == employeeId && a.Status == Working && a.CheckInAt != null && a.CheckOutAt == null)
+            .Where(a => a.EmployeeId == employee.Id && a.ParkingLotId == employee.ParkingLotId && a.Status == Working && a.CheckInAt != null && a.CheckOutAt == null)
             .Select(a => new { a.ParkingLotId, a.WorkDate, a.Slot }).ToListAsync();
         foreach (var a in open)
         {
