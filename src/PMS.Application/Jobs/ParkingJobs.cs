@@ -229,7 +229,8 @@ public class ParkingJobs(
                 || await pmsContext.UserNotifications.AnyAsync(n => n.UserId == booking.UserId && n.Type == type && n.RefId == refId))
                 continue;
             if (type == NotificationTypes.DepartureOverdue
-                && await pmsContext.ParkingSessions.AnyAsync(s => s.ReservationId == booking.Id && s.Status == SessionStatus.Paid))
+                && await pmsContext.ParkingSessions.AnyAsync(s => s.ReservationId == booking.Id && s.Status == SessionStatus.Paid
+                                                                  && s.ExitWindowEndsAt != null && s.ExitWindowEndsAt >= Now))
                 continue;
 
             notices.ReservationNotice(booking.Id, type);

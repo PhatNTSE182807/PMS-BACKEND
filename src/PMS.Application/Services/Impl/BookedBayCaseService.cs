@@ -283,12 +283,12 @@ public class BookedBayCaseService(
             }
             else if (!await pmsContext.ParkingSessions.AnyAsync(s => s.Id == bayCase.SessionId && s.SlotId == bayCase.SlotId && SessionStatus.Open.Contains(s.Status)))
             {
-                // The walk-in left first: a booking that held the bay gets its hold back
+                // The walk-in left first: a booking that held the bay gets its hold back (its space is still counted)
                 if (reservation.SlotHeldAt != null)
                 {
                     var bay = await pmsContext.Slots.FirstAsync(s => s.Id == bayCase.SlotId);
                     if (bay.Status == SlotStatus.Available)
-                        await inventory.HoldAsync(bay, bayCase.ParkingLotId);
+                        inventory.MarkSlot(bayCase.ParkingLotId, bay, SlotStatus.Reserved);
                 }
                 Close(bayCase, "The walk-in left; the booking keeps its bay.");
                 await pmsContext.SaveChangesAsync();
@@ -355,10 +355,15 @@ public class BookedBayCaseService(
     {
         if (parkingOptions == null)
             return 0;
-        var cutoff = Now - parkingOptions.OverstayTowTime;
+        var now = Now;
+        var cutoff = now - parkingOptions.OverstayTowTime;
+        var paidBefore = now - parkingOptions.ExitWindowTime;
         var overdue = await pmsContext.ParkingSessions
+            // A vehicle that paid and did not drive out within its Exit Window is simply parked again
             .Where(s => s.SlotId != null && s.ReservationId != null && s.RelocatedAt == null
-                        && s.Status == SessionStatus.Active
+                        && (s.Status == SessionStatus.Active
+                            || (s.Status == SessionStatus.Paid
+                                && (s.ExitWindowEndsAt != null ? s.ExitWindowEndsAt < now : s.UpdatedAt < paidBefore)))
                         && (lotId == null || s.ParkingLotId == lotId)
                         && pmsContext.Slots.Any(b => b.Id == s.SlotId && b.Kind != SlotKind.Penalty)
                         && pmsContext.Reservations.Any(r => r.Id == s.ReservationId && r.Status == ReservationStatus.CheckedIn
@@ -478,11 +483,13 @@ public class BookedBayCaseService(
             session.RelocatedAt = Now;
             session.PenaltyReason = session.ReservationId != null ? PenaltyReason.Overstay : PenaltyReason.WrongBay;
             session.PenaltyFee += fee;
-            // Prepaid before the tow: the penalty is still owed, so the vehicle pays it at the lane
+            // Prepaid before the tow: the penalty is still owed, so the vehicle pays it at the lane. A window that already
+            // ended stays on the session, so the late charge is not lost
             if (session.Status == SessionStatus.Paid)
             {
                 session.Status = SessionStatus.Active;
-                session.ExitWindowEndsAt = null;
+                if (session.ExitWindowEndsAt is not { } windowEnd || windowEnd >= Now)
+                    session.ExitWindowEndsAt = null;
             }
             session.UpdatedAt = Now;
             await pmsContext.SaveChangesAsync();
@@ -606,9 +613,14 @@ public class BookedBayCaseService(
         return penalty.Concat(walkIn.OrderBy(s => walkInIds.IndexOf(s.Id))).ToList();
     }
 
-    /// <summary>The penalty of the lot's active pricing rule for the vehicle type of the session (a lot rule before a shared one).</summary>
+    /// <summary>
+    /// The penalty of the lot's active pricing rule for the vehicle type of the session (a lot rule before a shared one).
+    /// One stay pays it once: moving an already towed vehicle again is the lot's choice of bay, so it adds nothing.
+    /// </summary>
     private async Task<decimal> PenaltyForAsync(ParkingSession session)
     {
+        if (session.RelocatedAt != null)
+            return 0;
         var vehicleTypeId = session.VehicleTypeId
                             ?? await pmsContext.Slots.Where(s => s.Id == session.SlotId).Select(s => (int?)s.VehicleTypeId).FirstOrDefaultAsync();
         if (vehicleTypeId == null)
