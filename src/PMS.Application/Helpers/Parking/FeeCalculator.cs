@@ -61,6 +61,9 @@ public sealed record Settlement(
     decimal DepositRefund,
     decimal PenaltyFee = 0);
 
+/// <summary>From <paramref name="From"/> (UTC) on, one simulated pricing block lasts <paramref name="BlockSeconds"/>.</summary>
+public sealed record SimulatedRate(DateTime From, int BlockSeconds);
+
 /// <summary>
 /// Parking fee rules: hourly blocks, the Exit Window and daily caps. Pure functions: every example of the
 /// fee table in the requirements is a unit test.
@@ -116,44 +119,111 @@ public static class FeeCalculator
         return new FeeBreakdown(duration, RoundUp(total), false, days);
     }
 
+    /// <summary>A stay that began with the simulation already on: every block lasts <paramref name="blockSeconds"/>.</summary>
+    public static FeeBreakdown CalculateSimulated(Tariff tariff, DateTime entryUtc, DateTime exitUtc, TimeZoneInfo timeZone, int blockSeconds) =>
+        CalculateSimulated(tariff, entryUtc, exitUtc, timeZone, [new SimulatedRate(DateTime.MinValue, blockSeconds)]);
+
     /// <summary>
-    /// Parking simulation (Admin demo mode): every block of the tariff lasts <paramref name="blockSeconds"/>
-    /// instead of its minutes, the block prices stay the same and there is no daily cap. The first block is
-    /// owed from entry, as in <see cref="Calculate"/>. "DayNight" prices each block by the local time it
-    /// starts at; "PerEntry" charges the entry fee once.
+    /// Parking simulation (Admin demo mode): from the moment it was turned on, every block of the tariff lasts the
+    /// seconds of <paramref name="rates"/> (oldest first), the block prices stay the same and there is no daily cap.
+    /// Time parked before that moment keeps its normal price, and each full simulated block then adds one block price.
+    /// A stay that began during the simulation owes its first block from entry, as in <see cref="Calculate"/>.
+    /// "DayNight" prices each block by the local time it starts at; "PerEntry" adds nothing per block.
     /// </summary>
-    public static FeeBreakdown CalculateSimulated(Tariff tariff, DateTime entryUtc, DateTime exitUtc, TimeZoneInfo timeZone, int blockSeconds)
+    public static FeeBreakdown CalculateSimulated(Tariff tariff, DateTime entryUtc, DateTime exitUtc, TimeZoneInfo timeZone, IReadOnlyList<SimulatedRate> rates)
     {
         ArgumentNullException.ThrowIfNull(tariff);
+        ArgumentNullException.ThrowIfNull(rates);
+        if (rates.Count == 0)
+            throw new ArgumentException("A simulation needs at least one rate.", nameof(rates));
         timeZone ??= TimeZoneInfo.Utc;
-        blockSeconds = Math.Max(1, blockSeconds);
 
+        var enteredBefore = entryUtc < rates[0].From;
+        if (enteredBefore && exitUtc <= rates[0].From)
+            return Calculate(tariff, entryUtc, exitUtc, timeZone);
+
+        var simulatedFrom = enteredBefore ? rates[0].From : entryUtc;
         var seconds = exitUtc <= entryUtc ? 0 : (exitUtc - entryUtc).TotalSeconds;
         var duration = (int)Math.Ceiling(seconds / 60d);
-        var entryLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(entryUtc, DateTimeKind.Utc), timeZone);
+        var before = enteredBefore ? Calculate(tariff, entryUtc, simulatedFrom, timeZone) : null;
+        var isPerEntry = string.Equals(tariff.ChargeModel, "PerEntry", StringComparison.OrdinalIgnoreCase);
+        if (before != null && isPerEntry)
+            return before with { DurationMinutes = duration };
 
         int blocks;
         decimal amount;
-        if (string.Equals(tariff.ChargeModel, "PerEntry", StringComparison.OrdinalIgnoreCase))
+        if (isPerEntry)
         {
             (blocks, amount) = (1, tariff.EntryFee);
         }
         else
         {
-            blocks = Math.Max(1, (int)Math.Ceiling(seconds / blockSeconds));
-            amount = tariff.EntryFee;
-            var cursor = entryLocal;
+            var elapsedBlocks = SimulatedBlocks(rates, simulatedFrom, exitUtc);
+            blocks = enteredBefore ? (int)Math.Floor(elapsedBlocks) : Math.Max(1, (int)Math.Ceiling(elapsedBlocks));
+            amount = enteredBefore ? 0 : tariff.EntryFee;
+            var cursor = simulatedFrom;
+            var rate = 0;
             for (var i = 0; i < blocks; i++)
             {
-                amount += i == 0 && tariff.FirstBlockMinutes is > 0 && tariff.FirstBlockPrice is { } firstPrice
+                while (rate + 1 < rates.Count && rates[rate + 1].From <= cursor)
+                    rate++;
+                amount += i == 0 && !enteredBefore && tariff.FirstBlockMinutes is > 0 && tariff.FirstBlockPrice is { } firstPrice
                     ? firstPrice
-                    : BlockPrice(tariff, cursor);
-                cursor = cursor.AddSeconds(blockSeconds);
+                    : BlockPrice(tariff, TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(cursor, DateTimeKind.Utc), timeZone));
+                cursor = cursor.AddSeconds(Math.Max(1, rates[rate].BlockSeconds));
             }
         }
 
-        var day = new FeeDay(DateOnly.FromDateTime(entryLocal), duration, blocks, amount, false);
-        return new FeeBreakdown(duration, RoundUp(amount), false, [day]);
+        var simulatedLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(simulatedFrom, DateTimeKind.Utc), timeZone);
+        var simulatedMinutes = exitUtc <= simulatedFrom ? 0 : (int)Math.Ceiling((exitUtc - simulatedFrom).TotalSeconds / 60d);
+        var simulatedDay = new FeeDay(DateOnly.FromDateTime(simulatedLocal), simulatedMinutes, blocks, amount, false);
+        if (before == null)
+            return new FeeBreakdown(duration, RoundUp(amount), false, [simulatedDay]);
+
+        var days = before.Days.ToList();
+        if (days[^1].Date == simulatedDay.Date)
+            days[^1] = days[^1] with
+            {
+                Minutes = days[^1].Minutes + simulatedDay.Minutes,
+                Blocks = days[^1].Blocks + simulatedDay.Blocks,
+                Amount = days[^1].Amount + simulatedDay.Amount
+            };
+        else
+            days.Add(simulatedDay);
+        return new FeeBreakdown(duration, RoundUp(before.Total + amount), false, days);
+    }
+
+    /// <summary>
+    /// What the "first hour free" of a moved booking is worth: the first normal hour of a stay that began before the
+    /// simulation, or the first simulated block of one that began during it.
+    /// </summary>
+    public static FeeBreakdown CalculateSimulatedFirstBlock(Tariff tariff, DateTime entryUtc, DateTime exitUtc, TimeZoneInfo timeZone, IReadOnlyList<SimulatedRate> rates)
+    {
+        if (entryUtc < rates[0].From)
+        {
+            var end = entryUtc.AddHours(1);
+            if (rates[0].From < end) end = rates[0].From;
+            return Calculate(tariff, entryUtc, exitUtc < end ? exitUtc : end, timeZone);
+        }
+
+        var blockSeconds = rates.Last(r => r.From <= entryUtc).BlockSeconds;
+        var firstBlockEnd = entryUtc.AddSeconds(Math.Max(1, blockSeconds));
+        return CalculateSimulated(tariff, entryUtc, exitUtc < firstBlockEnd ? exitUtc : firstBlockEnd, timeZone, rates);
+    }
+
+    /// <summary>How many blocks fit between the two times, each part at the block length in force then.</summary>
+    private static double SimulatedBlocks(IReadOnlyList<SimulatedRate> rates, DateTime fromUtc, DateTime toUtc)
+    {
+        double blocks = 0;
+        for (var i = 0; i < rates.Count; i++)
+        {
+            var from = rates[i].From > fromUtc ? rates[i].From : fromUtc;
+            var to = i + 1 < rates.Count && rates[i + 1].From < toUtc ? rates[i + 1].From : toUtc;
+            if (to > from)
+                blocks += (to - from).TotalSeconds / Math.Max(1, rates[i].BlockSeconds);
+        }
+        // Parts of a block added together must not turn an exact 3 into 3.0000001
+        return Math.Round(blocks, 6);
     }
 
     /// <summary>
