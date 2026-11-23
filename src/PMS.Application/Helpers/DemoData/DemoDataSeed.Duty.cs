@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PMS.Application.Models.DutySchedule;
 using PMS.DataAccess.Persistence.Entities;
 
 namespace PMS.Application.Helpers.DemoData;
@@ -7,8 +8,8 @@ namespace PMS.Application.Helpers.DemoData;
 public sealed partial class DemoDataSeed
 {
     /// <summary>
-    /// The lot's active full-time Staff (five in the demo) share the 4 shifts × 7 days: each works one
-    /// shift a day and has a day off, which moves along the week. Starts on this week's Monday.
+    /// The lot's active full-time Staff (five in the demo) share the week's shifts: each works one shift a
+    /// day and has days off, which move along the week. Starts on this week's Monday.
     /// </summary>
     private async Task EnsureDutyPatternsAsync()
     {
@@ -28,6 +29,13 @@ public sealed partial class DemoDataSeed
             var pattern = new DutyPattern { ParkingLotId = lotId, EffectiveFrom = monday, CreatedAt = now };
             db.DutyPatterns.Add(pattern);
             await db.SaveChangesAsync();
+            if (DutySlots.HasThreeShifts(monday))
+            {
+                db.DutyPatternCells.AddRange(DutyThreeShiftConversion.BuildPattern(new Dictionary<(int, int), int>(), staff)
+                    .Select(c => new DutyPatternCell { DutyPatternId = pattern.Id, DayOfWeek = c.Key.Day, Slot = c.Key.Slot, EmployeeId = c.Value }));
+                await db.SaveChangesAsync();
+                continue;
+            }
             for (var day = 0; day < 7; day++)
             {
                 var off = day % staff.Count;

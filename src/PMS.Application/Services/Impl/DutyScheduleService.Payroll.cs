@@ -155,7 +155,7 @@ public partial class DutyScheduleService
         {
             Kind = kind, Label = $"{label} ({hours}h)", Quantity = hours, UnitAmount = pay.HourlyRate, Amount = amount,
             Details = shifts.Where(s => Hours(s) > 0).OrderBy(s => s.WorkDate).ThenBy(s => s.Slot)
-                .Select(s => $"{s.WorkDate:yyyy-MM-dd} {DutySlots.Label(s.Slot)} ({Hours(s)}h)").ToList(),
+                .Select(s => $"{s.WorkDate:yyyy-MM-dd} {DutySlots.Label(s.WorkDate, s.Slot)} ({Hours(s)}h)").ToList(),
         });
         return amount;
     }
