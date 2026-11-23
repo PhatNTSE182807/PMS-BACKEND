@@ -124,7 +124,7 @@ public class RefuseGateRequestModel
 
 /// <summary>
 /// Outcome of "Open barrier": the request (Completed when the barrier opened, still Waiting when blocked)
-/// with the gate result. Check-in leaves the session PendingEntry until the Staff confirms the vehicle passed.
+/// with the gate result. An opened check-in is already confirmed: the session is Active.
 /// </summary>
 public class GateRequestDecisionModel
 {

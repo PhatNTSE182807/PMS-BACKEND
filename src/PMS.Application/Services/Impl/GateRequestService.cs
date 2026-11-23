@@ -256,6 +256,11 @@ public class GateRequestService(
 
         if (decision.BarrierOpen)
         {
+            // Opening the barrier is the last step (team decision, 2026-11-04). Confirmed here, before the request closes:
+            // left to the Staff's screen, a queue refresh could drop that call and the entry was cancelled two minutes later
+            if (decision.CheckIn?.Session is { Status: SessionStatus.PendingEntry } entered)
+                decision.CheckIn.Session = await ConfirmEntryAsync(entered.Id);
+
             // The gate service may have saved through the same context; reload the request before closing it
             var tracked = await pmsContext.GateRequests.FirstAsync(g => g.Id == request.Id);
             tracked.SessionId = request.SessionId;
@@ -340,6 +345,22 @@ public class GateRequestService(
     }
 
     /* ------------------------------------------------------------------ helpers */
+
+    /// <summary>Another vehicle moving the same zone counter at that moment only means reading it again.</summary>
+    private async Task<SessionResponseModel> ConfirmEntryAsync(long sessionId)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await gateService.ConfirmEntryAsync(sessionId);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < 3)
+            {
+                pmsContext.ChangeTracker.Clear();
+            }
+        }
+    }
 
     private async Task<GateRequest> WaitingForStaffAsync(long requestId)
     {
