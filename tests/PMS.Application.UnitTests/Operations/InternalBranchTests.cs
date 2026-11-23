@@ -101,8 +101,8 @@ public class InternalBranchTests
     [Theory]
     [InlineData(PaymentChannel.App, true)]
     [InlineData(PaymentChannel.Kiosk, true)]
-    [InlineData(PaymentChannel.Lane, false)]
-    public async Task Settling_A_Session_Should_Open_An_Exit_Window_Only_For_Prepayments(string channel, bool hasWindow)
+    [InlineData(PaymentChannel.Lane, true)]
+    public async Task Settling_A_Session_Should_Open_An_Exit_Window_For_Every_Channel(string channel, bool hasWindow)
     {
         var t = await new OperationsTestContext().SeedAsync();
         var session = Session(t, SessionStatus.PendingPayment);

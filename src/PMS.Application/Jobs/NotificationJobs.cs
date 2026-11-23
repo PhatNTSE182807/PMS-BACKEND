@@ -29,7 +29,8 @@ public class NotificationJobs(
     TimeProvider clock,
     IUserNotificationNotifier notifier = null,
     ILogger<NotificationJobs> logger = null,
-    ICustomerAudience audience = null)
+    ICustomerAudience audience = null,
+    ParkingOptions options = null)
 {
     public const string PurgeJobId = "purge-user-notifications";
 
@@ -346,6 +347,11 @@ public class NotificationJobs(
             ["amount"] = moneyNotice ? (bayCase.CompensationPaid + bayCase.DepositRefunded).ToString(CultureInfo.InvariantCulture) : null
         };
 
+        // What the vehicle owes in all: a second move of a towed vehicle adds no penalty, the first one still stands
+        var penaltyOwed = notificationType == NotificationTypes.VehicleTowed
+            ? await pmsContext.ParkingSessions.AsNoTracking().Where(s => s.Id == bayCase.SessionId).Select(s => s.PenaltyFee).FirstOrDefaultAsync()
+            : 0;
+
         var sent = false;
         foreach (var userId in recipients)
         {
@@ -355,7 +361,7 @@ public class NotificationJobs(
                 NotificationTypes.BookedBayTaken => ("Booked bay taken: tow the vehicle",
                     $"{occupant} bay {bookedBay} at {lotName}, booked by booking {reservation.ReservationCode} for {arrival}. Tow it to a penalty bay in Exceptions & Alerts, move the booking to another free bay, or compensate the customer when nothing is left."),
                 NotificationTypes.VehicleTowed => (resolver ? "You towed a vehicle out of a booked bay" : "A vehicle was towed out of a booked bay",
-                    $"The vehicle in bay {bookedBay} at {lotName} was towed to bay {newBay ?? "another bay"}; it owes a {Money(bayCase.PenaltyFee)} penalty at check-out. Booking {reservation.ReservationCode} keeps bay {bookedBay}.{(bySystem ? $" {SystemTowNote}" : "")}"),
+                    $"The vehicle in bay {bookedBay} at {lotName} was towed to bay {newBay ?? "another bay"}; it owes a {Money(penaltyOwed)} penalty at check-out. Booking {reservation.ReservationCode} keeps bay {bookedBay}.{(bySystem ? $" {SystemTowNote}" : "")}"),
                 NotificationTypes.BookedBayReassigned => (resolver ? "You moved a booking to another bay" : "A booking moved to another bay",
                     $"Booking {reservation.ReservationCode} at {lotName} now has bay {newBay ?? "a new bay"} instead of {bookedBay}. The customer was told; the first hour is free."),
                 _ => (resolver ? "You sent compensation to the customer" : "Compensation sent to a customer",
@@ -427,6 +433,27 @@ public class NotificationJobs(
             });
         }
         return sent;
+    }
+
+    /// <summary>The warning of the departure notices: when the system tows the vehicle and the penalty of the lot's price list.</summary>
+    private async Task<string> TowWarningAsync(Reservation reservation, string departure)
+    {
+        var minutes = options == null ? 30
+            : (int)(options.IsSimulating ? options.OverstayTowTime : options.OverstayAutoTowTime).TotalMinutes;
+        var now = Now;
+        var penalty = await pmsContext.PricingRules.AsNoTracking()
+            .Where(r => r.VehicleTypeId == reservation.VehicleTypeId && r.Status == "Active"
+                        && (r.ParkingLotId == reservation.ParkingLotId || r.ParkingLotId == null)
+                        && r.EffectiveFrom <= now && (r.EffectiveTo == null || r.EffectiveTo > now))
+            .OrderByDescending(r => r.ParkingLotId != null)
+            .ThenByDescending(r => r.Priority)
+            .ThenByDescending(r => r.Id)
+            .Select(r => r.PenaltyFee)
+            .FirstOrDefaultAsync();
+        var start = $"If it is still inside {minutes} minutes after {departure}, it is towed to a penalty bay";
+        return penalty > 0
+            ? $"{start} and a {penalty.ToString("N0", CultureInfo.InvariantCulture)} VND penalty is added at check-out."
+            : $"{start}.";
     }
 
     /// <summary>One notice per tow of a session; apart from the "your bay is free" notice of the same case.</summary>
@@ -527,14 +554,16 @@ public class NotificationJobs(
                 var deposit = reservation.DepositAmount > 0
                     ? $"{reservation.DepositAmount.ToString("N0", CultureInfo.InvariantCulture)} VND deposit"
                     : null;
+                var towWarning = await TowWarningAsync(reservation, departure);
                 if (notificationType == NotificationTypes.DepartureSoon)
                 {
                     text = ("Your booked time ends soon",
                         $"Your booking {reservation.ReservationCode} at {lotName} ends at {departure}. Please drive out by then: " +
                         "another driver may have booked the bay after you. " +
                         (deposit != null
-                            ? $"If you are still inside after {departure}, you lose your {deposit} and pay the whole parking fee."
-                            : "If you stay longer, you pay the extra time by the lot's price list."));
+                            ? $"If you are still inside after {departure}, you lose your {deposit} and pay the whole parking fee. "
+                            : "If you stay longer, you pay the extra time by the lot's price list. ") +
+                        towWarning);
                 }
                 else
                 {
@@ -544,7 +573,7 @@ public class NotificationJobs(
                         (deposit != null
                             ? $"Because you stayed past it, your {deposit} is kept by the lot and you pay the whole parking fee. "
                             : "The fee keeps running by the lot's price list. ") +
-                        "Please drive out as soon as you can.");
+                        $"Please drive out as soon as you can. {towWarning}");
                     await StaffOverstayAsync(reservation, lotName, bay, departure, data);
                 }
                 break;

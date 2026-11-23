@@ -599,16 +599,17 @@ public class PaymentService(
         return "Refunded";
     }
 
-    /// <summary>The session is paid: Paid; prepaid at the app or a kiosk also gets an Exit Window.</summary>
+    /// <summary>
+    /// The session is paid: Paid, with an Exit Window whatever the channel. The barrier only opens from the Check-out
+    /// lane, so a vehicle can stay after any payment; past the window its stay is priced again.
+    /// </summary>
     private void SettleSession(ParkingSession session, Payment payment)
     {
         ParkingStateMachines.EnsureSession(session.Status, SessionStatus.Paid);
         session.PaidAmount += payment.Amount;
         session.Status = SessionStatus.Paid;
         session.UpdatedAt = Now;
-        session.ExitWindowEndsAt = payment.Channel is PaymentChannel.App or PaymentChannel.Kiosk
-            ? Now.Add(parkingOptions.ExitWindowTime)
-            : null;
+        session.ExitWindowEndsAt = Now.Add(parkingOptions.ExitWindowTime);
     }
 
     /// <summary>

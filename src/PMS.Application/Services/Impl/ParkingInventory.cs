@@ -123,15 +123,19 @@ public class ParkingInventory(
         QueueSlot(lotId, slot);
     }
 
-    /// <summary>Gives a held slot back (expired, cancelled, no-show, lot cancelled, slot change).</summary>
+    /// <summary>
+    /// Gives a held slot back (expired, cancelled, no-show, lot cancelled, slot change). The held space always returns
+    /// to the zone; a bay another vehicle parked in meanwhile keeps its status, for that vehicle is counted on its own.
+    /// </summary>
     public async Task ReleaseHoldAsync(int? slotId, int lotId)
     {
         if (slotId == null) return;
         var slot = await pmsContext.Slots.FirstOrDefaultAsync(s => s.Id == slotId);
-        if (slot is not { Status: SlotStatus.Reserved }) return;
+        if (slot == null) return;
 
-        slot.Status = SlotStatus.Available;
         await AdjustCounterAsync(slot.ZoneId, lotId, available: +1, occupied: 0);
+        if (slot.Status != SlotStatus.Reserved) return;
+        slot.Status = SlotStatus.Available;
         QueueSlot(lotId, slot);
     }
 

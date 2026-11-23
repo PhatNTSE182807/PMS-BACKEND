@@ -19,10 +19,10 @@ code) and 15 minutes to leave. Show the exit pass at the exit lane and the barri
 
 ## The 15-minute exit window
 
-After paying in the app or at the counter, you have 15 minutes to drive out. If you leave later,
-the fee is calculated again for the whole time from entry to the new exit time, what you already
-paid is subtracted, and a late-exit charge of 10,000 VND is added. Paying at the exit lane itself
-has no exit window because the barrier opens straight away.
+After paying, wherever you pay, you have 15 minutes to drive out. If you leave later, the fee is
+calculated again for the whole time from entry to the new exit time, what you already paid is
+subtracted, and a late-exit charge of 10,000 VND is added. When the deposit alone covered the fee,
+the fee is calculated again in the same way, without the late-exit charge.
 
 ## Exit pass
 
