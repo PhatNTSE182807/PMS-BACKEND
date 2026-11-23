@@ -98,9 +98,11 @@ usual. A booking without a deposit just pays the extra time by the lot's price l
 you 15 minutes before the departure time; if your vehicle is still parked 5 minutes after it, the app
 tells you and the lot's staff are told too, because another driver may have booked your bay from 30
 minutes after your departure. If your vehicle is still in the bay 15 minutes after the departure time
-and another booking follows, the staff move it to a penalty bay and a penalty fee is added to your
-fee at check-out (the lot's price list sets it; standard 200,000 VND for a car, 50,000 VND for a
-motorbike). Your booking then no longer holds the bay.
+and another booking follows, the staff may move it to a penalty bay. Once it is 30 minutes past the
+departure time it is towed to a penalty bay automatically, even when no other booking follows. The
+app tells you the new bay, and a penalty fee is added to your fee at check-out (the lot's price list
+sets it; standard 200,000 VND for a car, 50,000 VND for a motorbike). Your booking then no longer
+holds the bay.
 
 ## Your booking moved before you arrived
 

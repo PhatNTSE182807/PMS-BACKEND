@@ -422,6 +422,13 @@ public class ReservationService(
             .CountAsync();
         if (forPlate >= Rules.MaxActivePerVehicle)
             throw new BadRequestException($"Vehicle {vehicle.PlateNumber} already has an active reservation.");
+
+        // A vehicle inside a lot cannot check in again: its booking would end as a no-show and lose the deposit
+        var parked = await pmsContext.ParkingSessions.AsNoTracking()
+            .AnyAsync(s => SessionStatus.Open.Contains(s.Status)
+                           && (s.VehicleId == vehicle.Id || (s.HasPlate && s.EntryPlateNormalized == vehicle.PlateNormalized)));
+        if (parked)
+            throw new BadRequestException("This vehicle is parked in a lot right now. Book it again after it has left.");
     }
 
     /// <summary>
@@ -595,7 +602,7 @@ public class ReservationService(
                 return Forecast(slot.Id, BayForecastState.Free, true);
             var frees = vehicles.Select(v => BayForecast.FreeFrom(v, gap, Now)).ToList();
             if (frees.All(f => f != null && f <= arrival))
-                return new BayForecastModel { SlotId = slot.Id, State = BayForecastState.FreeingUp, Bookable = true, FreeFrom = Utc(frees.Max()!.Value) };
+                return new BayForecastModel { SlotId = slot.Id, State = BayForecastState.FreeingUp, Bookable = true, FreeFrom = Utc(frees.Max()!.Value), ParkedThen = parkedThen };
             return new BayForecastModel { SlotId = slot.Id, State = BayForecastState.Occupied, Bookable = !closeToArrival, ParkedThen = parkedThen };
         }).ToList();
 

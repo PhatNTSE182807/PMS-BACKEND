@@ -62,7 +62,8 @@ public partial class DutyScheduleService
             if (!remaining.ContainsKey(day.Year))
                 remaining[day.Year] = await EntitledDaysAsync(person.UserId, day.Year) - await PaidDaysUsedAsync(person.EmployeeId, day.Year, exceptRequestId);
             var hadShift = shiftDays.Contains(day);
-            var paid = hadShift && remaining[day.Year] > 0;
+            // Backup Staff are paid by the hour, so a day off is unpaid and uses none of the allowance
+            var paid = hadShift && person.EmploymentType == EmploymentTypes.FullTime && remaining[day.Year] > 0;
             if (paid) remaining[day.Year]--;
             result.Add((day, hadShift, paid));
         }
@@ -89,6 +90,9 @@ public partial class DutyScheduleService
         }
         if (await db.DutyShiftAttendances.AnyAsync(a => a.EmployeeId == me.EmployeeId && a.WorkDate >= from && a.WorkDate <= to && a.CheckInAt != null))
             return "You have already started a shift in these days.";
+        var schedule = await LoadScheduleAsync(lot.Id, from, to);
+        if (schedule.Cells.Any(c => c.Value.EmployeeId == me.EmployeeId && SlotEnd(lot, c.Key.Item1, c.Key.Item2) <= Now))
+            return "One of your shifts in these days has already ended.";
         return null;
     }
 
@@ -178,10 +182,33 @@ public partial class DutyScheduleService
             request.Status = "Cancelled";
             request.DecidedAt = Now;
             request.DecidedByUserId = me.UserId;
+            await MarkMissedShiftsAsync(await LotAsync(request.ParkingLotId), me, request.FromDate, request.ToDate);
             await SaveAndPublishAsync(request.ParkingLotId);
             return true;
         });
         return await MyLeaveAsync();
+    }
+
+    /// <summary>A waiting request holds back the absence check; once it is refused or withdrawn, the shifts already over count as missed.</summary>
+    private async Task MarkMissedShiftsAsync(LotInfo lot, Person person, DateOnly from, DateOnly to)
+    {
+        var schedule = await LoadScheduleAsync(lot.Id, from, to);
+        var records = await db.DutyShiftAttendances.AsNoTracking()
+            .Where(a => a.EmployeeId == person.EmployeeId && a.ParkingLotId == lot.Id && a.WorkDate >= from && a.WorkDate <= to)
+            .Select(a => new { a.WorkDate, a.Slot }).ToListAsync();
+        foreach (var ((date, slot), a) in schedule.Cells.Where(c => c.Value.EmployeeId == person.EmployeeId))
+        {
+            if (SlotEnd(lot, date, slot) > Now || records.Any(r => r.WorkDate == date && r.Slot == slot)) continue;
+            if (a.Override == null && (a.AssignedAt is not DateTime planned || planned > SlotStart(lot, date, slot))) continue;
+            db.DutyShiftAttendances.Add(new DutyShiftAttendance
+            {
+                ParkingLotId = lot.Id, EmployeeId = person.EmployeeId, WorkDate = date, Slot = slot, Status = Absent,
+                CreatedAt = Now, UpdatedAt = Now,
+            });
+            var when = $"{date:dd/MM/yyyy} {DutySlots.Label(date, slot)}";
+            Notify(person.UserId, "DutyAbsent", "Marked absent", $"You did not come to your {when} shift.", lot.Id, date);
+            Notify(lot.ManagerUserId, "DutyAbsent", "Staff absent", $"{person.FullName} did not come to the {when} shift.", lot.Id, date);
+        }
     }
 
     /* Manager ----------------------------------------------------------- */
@@ -226,7 +253,7 @@ public partial class DutyScheduleService
             {
                 Id = r.Id, EmployeeId = r.EmployeeId, EmployeeName = person?.FullName, EmploymentType = person?.EmploymentType,
                 FromDate = r.FromDate, ToDate = r.ToDate, Reason = r.Reason, Status = r.Status, DecisionReason = r.DecisionReason,
-                CreatedAt = r.CreatedAt, DecidedAt = r.DecidedAt, PaidDays = paid, UnpaidDays = unpaid, Shifts = shifts,
+                CreatedAt = r.CreatedAt, DecidedAt = r.DecidedAt, PaidDays = paid, UnpaidDays = unpaid, Shifts = shifts.Where(s => s.EndsAt > Now).ToList(),
             });
         }
         return result;
@@ -254,10 +281,11 @@ public partial class DutyScheduleService
             {
                 if (r.EmployeeId is not int employeeId) continue;
                 if (!shifts.Any(s => s.Date == r.Date && s.Slot == r.Slot)) throw new BadRequestException("A replacement was chosen for a shift that is not part of this leave.");
+                if (SlotEnd(lot, r.Date, r.Slot) <= Now) throw new BadRequestException("This shift is over: nobody can replace it now.");
                 if (employeeId == request.EmployeeId) throw new BadRequestException("The person on leave cannot replace themselves.");
                 if (!people.TryGetValue(employeeId, out var replacement)) throw new BadRequestException("Choose replacements among this lot's Staff.");
                 var (blocked, _) = Check(schedule, replacement, r.Date, r.Slot, leaves);
-                if (blocked != null) throw new BadRequestException($"{replacement.FullName} on {r.Date:dd/MM} {DutySlots.Label(r.Slot)}: {blocked}");
+                if (blocked != null) throw new BadRequestException($"{replacement.FullName} on {r.Date:dd/MM} {DutySlots.Label(r.Date, r.Slot)}: {blocked}");
                 schedule.Cells[(r.Date, r.Slot)] = schedule.At(r.Date, r.Slot) with { EmployeeId = employeeId };
                 chosen[(r.Date, r.Slot)] = employeeId;
             }
@@ -288,7 +316,7 @@ public partial class DutyScheduleService
             foreach (var group in chosen.GroupBy(c => c.Value))
                 if (replacementPeople.TryGetValue(group.Key, out var who))
                     Notify(who.UserId, "DutyShiftChanged", "New shift",
-                        $"You cover {person.FullName}: {string.Join(", ", group.Select(g => $"{g.Key.Item1:dd/MM} {DutySlots.Label(g.Key.Item2)}"))}.", lotId, group.First().Key.Item1);
+                        $"You cover {person.FullName}: {string.Join(", ", group.Select(g => $"{g.Key.Item1:dd/MM} {DutySlots.Label(g.Key.Item1, g.Key.Item2)}"))}.", lotId, group.First().Key.Item1);
             await SaveAndPublishAsync(lotId);
             return true;
         });
@@ -309,7 +337,10 @@ public partial class DutyScheduleService
             request.DecisionReason = reason;
             request.DecidedByUserId = scope.UserId;
             request.DecidedAt = Now;
+            var people = await PeopleAsync(lotId, [request.EmployeeId]);
             var userId = await db.Employees.Where(e => e.Id == request.EmployeeId).Select(e => e.UserId).SingleAsync();
+            if (people.TryGetValue(request.EmployeeId, out var person))
+                await MarkMissedShiftsAsync(await LotAsync(lotId), person, request.FromDate, request.ToDate);
             var range = request.FromDate == request.ToDate ? $"{request.FromDate:dd/MM/yyyy}" : $"{request.FromDate:dd/MM} – {request.ToDate:dd/MM/yyyy}";
             Notify(userId, "DutyLeaveDecided", "Leave rejected", $"Your leave {range} was rejected: {reason}", lotId, request.FromDate, "DutyLeaveRequest", request.Id.ToString());
             await SaveAndPublishAsync(lotId);

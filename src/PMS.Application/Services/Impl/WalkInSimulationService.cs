@@ -23,7 +23,8 @@ public class WalkInSimulationService(
     TimeProvider clock,
     BookedBayCaseService bookedBays = null,
     ILayoutService layouts = null,
-    IGateRequestService gateRequests = null)
+    IGateRequestService gateRequests = null,
+    ParkingInventory inventory = null)
 {
     private const string AdminRole = "Admin";
     private const int MaxStayHours = 72;
@@ -269,12 +270,20 @@ public class WalkInSimulationService(
         await gates.ConfirmEntryAsync(entry.Session.Id);
         // The driver ignored the signs and parked in the booked bay: the session shows where the vehicle really is
         var session = await pmsContext.ParkingSessions.FirstAsync(s => s.Id == entry.Session.Id);
+        // The lane counted it in the emptiest zone: its space moves to the floor it really parked on
+        if (inventory != null && session.ZoneId is { } countedIn && countedIn != bay.ZoneId)
+        {
+            await inventory.AdjustCounterAsync(countedIn, lotId, available: +1, occupied: -1);
+            await inventory.AdjustCounterAsync(bay.ZoneId, lotId, available: -1, occupied: +1);
+        }
         session.SlotId = bay.Id;
         session.ZoneId = bay.ZoneId;
         session.IsSimulated = true;
         session.SimulatedBy = lotScope.UserId;
         session.SimulatedExitAt = Now + StayLength(2, 4);
         await pmsContext.SaveChangesAsync();
+        if (inventory != null)
+            await inventory.FlushAsync();
 
         // Staff get the case in Exceptions & Alerts, the booking's customer a "your bay is taken" notification
         var bayCase = bookedBays == null ? null : await bookedBays.OpenIfBookedAsync(session.Id);

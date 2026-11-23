@@ -489,7 +489,9 @@ public class GateService(
                 if (replacementBay != null)
                 {
                     var newBay = await pmsContext.Slots.FirstAsync(s => s.Id == replacementBay.Id);
-                    newBay.Status = SlotStatus.Reserved;
+                    // Only a booking that held its bay moves a counted space; otherwise entering counts the vehicle in
+                    if (reservation.SlotHeldAt != null)
+                        newBay.Status = SlotStatus.Reserved;
                     reservation.SlotId = newBay.Id;
                     reservation.ZoneId = newBay.ZoneId;
                     created.FirstHourWaived = true;
@@ -512,7 +514,20 @@ public class GateService(
             var deposit = await paymentService.DepositHeldAsync(reservation.Id);
             if (deposit > 0)
                 refunded = await paymentService.RefundDepositAsync(reservation, deposit, "The booked bay was taken by another vehicle.", lotScope.UserId, toWallet: true);
+            // The booking parks without a bay: the space it held goes back, entering counts the vehicle in
+            if (reservation.SlotHeldAt != null)
+            {
+                if (reservation.ZoneId is { } heldZone)
+                    await inventory.AdjustCounterAsync(heldZone, lotId, available: +1, occupied: 0);
+                reservation.SlotHeldAt = null;
+            }
             await pmsContext.SaveChangesAsync();
+        }
+        if (bayTaken)
+        {
+            // Both bays changed in the save above: the maps get their new state with the next flush
+            inventory.TouchSlot(lotId, bookedBayId);
+            inventory.TouchSlot(lotId, replacementBay?.Id);
         }
         if (bayTaken && bookedBays != null)
             await bookedBays.ResolveAtGateAsync(reservation, takenBySessionId!.Value, bookedBayId!.Value, replacementBay?.Id, refunded);
@@ -925,10 +940,11 @@ public class GateService(
     public async Task<PaymentResponseModel> PayMySessionAsync(string userId, long sessionId, CreatePaymentModel model, PaymentRequestContext context)
     {
         var session = await OwnSessionAsync(userId, sessionId, tracked: true);
+        // Checked before the fee request: a refused payment must leave the parked vehicle as it was
+        if ((await QuoteAsync(session, null, null, mutate: false)).AmountDue <= 0)
+            throw new BadRequestException("Nothing is due.");
         var quote = await QuoteAsync(session, null, null, mutate: true);
         await pmsContext.SaveChangesAsync();
-        if (quote.AmountDue <= 0)
-            throw new BadRequestException("Nothing is due.");
 
         return await paymentService.CreateSessionPaymentAsync(session, quote.AmountDue, model.Provider, PaymentChannel.App,
             model.ReturnUrl, userId, null, context);
@@ -1071,14 +1087,14 @@ public class GateService(
         var breakdown = session.SessionType == SessionType.Whitelist
             ? new FeeBreakdown((int)Math.Ceiling((Now - session.EntryTime).TotalMinutes), 0, false, [])
             : options.Simulation is { Enabled: true } simulation
-                ? FeeCalculator.CalculateSimulated(tariff, Utc(session.EntryTime), Now, timeZone, simulation.BlockSeconds)
+                ? FeeCalculator.CalculateSimulated(tariff, Utc(session.EntryTime), Now, timeZone, simulation.EffectiveRates())
                 : FeeCalculator.Calculate(tariff, Utc(session.EntryTime), Now, timeZone);
         if (session.FirstHourWaived && breakdown.Total > 0)
         {
             // BR-08: the booked bay was taken, so the first hour (one block while simulating) is on the house
             var entry = Utc(session.EntryTime);
             var firstHour = options.Simulation is { Enabled: true } sim
-                ? FeeCalculator.CalculateSimulated(tariff, entry, Min(Now, entry.AddSeconds(sim.BlockSeconds)), timeZone, sim.BlockSeconds)
+                ? FeeCalculator.CalculateSimulatedFirstBlock(tariff, entry, Now, timeZone, sim.EffectiveRates())
                 : FeeCalculator.Calculate(tariff, entry, Min(Now, entry.AddHours(1)), timeZone);
             breakdown = breakdown with { Total = Math.Max(0, breakdown.Total - firstHour.Total) };
         }
@@ -1087,13 +1103,20 @@ public class GateService(
         // the whole fee; leaving on time, or a pay-as-you-go booking, has the deposit deducted and the rest refunded
         var depositForfeited = deposit > 0 && await LeftAfterDepartureAsync(session);
         var depositCredit = depositForfeited ? 0 : deposit;
-        var exitWindowMissed = session.ExitWindowEndsAt != null && Now > session.ExitWindowEndsAt && session.PaidAmount > 0;
+        // A settled fee only stands for the Exit Window. Sessions settled before every payment had one count from that save
+        var exitWindowEnd = session.ExitWindowEndsAt
+                            ?? (session.Status == SessionStatus.Paid ? session.UpdatedAt?.Add(options.ExitWindowTime) : null);
+        var exitWindowPassed = exitWindowEnd is { } windowEnd && Now > windowEnd;
+        // The late charge is for money paid too early; a fee the deposit covered is only priced again
+        var exitWindowMissed = exitWindowPassed && session.PaidAmount > 0;
         var lostFee = session.IsLostCard ? tariff.LostTicketFee : 0;
 
-        // Paid at the lane (no Exit Window), or prepaid and still inside the window: the payment stands
-        var settledPaid = session.Status == SessionStatus.Paid && !exitWindowMissed;
+        // Paid and still inside the window: the payment stands
+        var settledPaid = session.Status == SessionStatus.Paid && !exitWindowPassed;
+        var settledLateFee = Math.Max(0, session.FinalFee - session.OriginalFee - lostFee - session.PenaltyFee);
         var settlement = settledPaid
-            ? new Settlement(session.OriginalFee, 0, 0, session.DepositApplied, session.PaidAmount, 0, depositForfeited ? 0 : Math.Max(0, deposit - session.DepositApplied))
+            ? new Settlement(session.OriginalFee, lostFee, settledLateFee, session.DepositApplied, session.PaidAmount, 0,
+                depositForfeited ? 0 : Math.Max(0, deposit - session.DepositApplied), session.PenaltyFee)
             : FeeCalculator.Settle(breakdown.Total, depositCredit, session.PaidAmount, exitWindowMissed, Rules.ExitWindowLateFee, lostFee, session.PenaltyFee);
 
         var zeroReason = settledPaid ? session.ZeroFeeReason
@@ -1104,6 +1127,10 @@ public class GateService(
 
         if (mutate && !settledPaid)
         {
+            // Keeps the late charge on the next quote once the session has left Paid
+            if (exitWindowPassed)
+                session.ExitWindowEndsAt ??= exitWindowEnd;
+
             // Fee request at a payment point; a missed Exit Window sends a paid session back (BR-10)
             if (session.Status is SessionStatus.Active or SessionStatus.Paid)
                 session.Status = SessionStatus.PendingPayment;
@@ -1112,7 +1139,7 @@ public class GateService(
             if (session.Status == SessionStatus.PendingPayment && settlement.AmountDue == 0)
             {
                 session.Status = SessionStatus.Paid;
-                session.ExitWindowEndsAt = null;
+                session.ExitWindowEndsAt = Now.Add(options.ExitWindowTime);
             }
 
             session.TotalDurationMinutes = breakdown.DurationMinutes;

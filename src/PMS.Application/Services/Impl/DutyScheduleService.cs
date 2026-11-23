@@ -11,7 +11,7 @@ using PMS.DataAccess.Persistence.Entities;
 namespace PMS.Application.Services.Impl;
 
 /// <summary>
-/// The duty board of a lot: 4 fixed 6-hour shifts a day, one Staff member each. A weekly pattern repeats
+/// The duty board of a lot: 3 fixed 8-hour shifts a day (4 of 6 hours before DutySlots.ThreeShiftsFrom), one Staff member each. A weekly pattern repeats
 /// until the Manager changes it; a one-day change replaces one shift on one date. Attendance, leave and
 /// the shift check of the POS are in the other parts of this class.
 /// </summary>
@@ -43,18 +43,26 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
     private DateOnly Today(LotInfo lot) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Now, lot.Zone));
 
     private static DateTime SlotStart(LotInfo lot, DateOnly date, int slot) =>
-        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(date.ToDateTime(DutySlots.Start(slot)), DateTimeKind.Unspecified), lot.Zone);
+        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(date.ToDateTime(DutySlots.Start(date, slot)), DateTimeKind.Unspecified), lot.Zone);
 
-    private static DateTime SlotEnd(LotInfo lot, DateOnly date, int slot) => SlotStart(lot, date, slot).AddHours(DutySlots.Hours);
+    private static DateTime SlotEnd(LotInfo lot, DateOnly date, int slot) => SlotStart(lot, date, slot).AddHours(DutySlots.Hours(date));
+
+    /// <summary>The fixed break of an eight-hour shift; six-hour shifts have none.</summary>
+    private static (DateTime? Starts, DateTime? Ends) BreakOf(LotInfo lot, DateOnly date, int slot)
+    {
+        if (!DutySlots.HasThreeShifts(date)) return (null, null);
+        var starts = SlotStart(lot, date, slot).AddHours(DutySlots.BreakAfterHours);
+        return (starts, starts.AddHours(DutySlots.BreakHours));
+    }
 
     /// <summary>1 = Monday … 7 = Sunday.</summary>
     private static int IsoDay(DateOnly date) => ((int)date.DayOfWeek + 6) % 7 + 1;
 
     private static DateOnly WeekStart(DateOnly date) => date.AddDays(1 - IsoDay(date));
 
-    private static void CheckSlot(int slot)
+    private static void CheckSlot(DateOnly date, int slot)
     {
-        if (slot is < 0 or >= DutySlots.Count) throw new BadRequestException("Shift must be 0 (00–06), 1 (06–12), 2 (12–18) or 3 (18–24).");
+        if (slot < 0 || slot >= DutySlots.Count(date)) throw new BadRequestException("This shift does not exist on this date.");
     }
 
     /* Who works when ----------------------------------------------------- */
@@ -80,7 +88,7 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
         {
             var p = PatternOn(date);
             if (p.Pattern == null) yield break;
-            for (var slot = 0; slot < DutySlots.Count; slot++)
+            for (var slot = 0; slot < DutySlots.Count(date); slot++)
                 if (p.Cells.TryGetValue((IsoDay(date), slot), out var e) && e == employeeId) yield return slot;
         }
     }
@@ -103,7 +111,7 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
         for (var date = from; date <= to; date = date.AddDays(1))
         {
             var pattern = schedule.PatternOn(date);
-            for (var slot = 0; slot < DutySlots.Count; slot++)
+            for (var slot = 0; slot < DutySlots.Count(date); slot++)
             {
                 int? fromPattern = pattern.Pattern != null && pattern.Cells.TryGetValue((IsoDay(date), slot), out var e) ? e : null;
                 byCell.TryGetValue((date, slot), out var change);
@@ -111,7 +119,37 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
                     fromPattern, change?.CreatedAt ?? pattern.Pattern?.CreatedAt);
             }
         }
+        await VacateDepartedStaffAsync(lotId, schedule);
         return schedule;
+    }
+
+    /// <summary>
+    /// Shifts that have not ended go empty when their person is deactivated, terminated or moved to another lot, so the
+    /// Manager sees them to fill. Nothing is deleted: past shifts keep their person, a shift they checked in to stays
+    /// theirs, and a reactivated person gets back the shifts nobody else took.
+    /// </summary>
+    private async Task VacateDepartedStaffAsync(int lotId, Schedule schedule)
+    {
+        var timeZoneId = await db.ParkingLots.AsNoTracking().Where(l => l.Id == lotId).Select(l => l.TimeZoneId).FirstOrDefaultAsync();
+        var lot = new LotInfo(lotId, null, null, ParkingText.FindTimeZone(timeZoneId));
+        var upcoming = schedule.Cells.Where(c => c.Value.EmployeeId != null && SlotEnd(lot, c.Key.Item1, c.Key.Item2) > Now).ToList();
+        if (upcoming.Count == 0) return;
+
+        var people = await PeopleAsync(lotId, upcoming.Select(c => c.Value.EmployeeId!.Value));
+        var departed = upcoming.Where(c => people.TryGetValue(c.Value.EmployeeId!.Value, out var person) && !person.IsActive).ToList();
+        if (departed.Count == 0) return;
+
+        var employeeIds = departed.Select(c => c.Value.EmployeeId!.Value).Distinct().ToList();
+        var first = departed.Min(c => c.Key.Item1);
+        var last = departed.Max(c => c.Key.Item1);
+        var checkedIn = (await db.DutyShiftAttendances.AsNoTracking()
+                .Where(a => a.ParkingLotId == lotId && employeeIds.Contains(a.EmployeeId) && a.WorkDate >= first && a.WorkDate <= last && a.CheckInAt != null)
+                .Select(a => new { a.WorkDate, a.Slot, a.EmployeeId }).ToListAsync())
+            .Select(a => (a.WorkDate, a.Slot, a.EmployeeId)).ToHashSet();
+
+        foreach (var ((date, slot), assignment) in departed)
+            if (!checkedIn.Contains((date, slot, assignment.EmployeeId!.Value)))
+                schedule.Cells[(date, slot)] = assignment with { EmployeeId = null };
     }
 
     /* Staff of a lot ----------------------------------------------------- */
@@ -193,7 +231,7 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
 
         var cells = new List<DutyCellModel>();
         for (var date = weekStart; date <= weekEnd; date = date.AddDays(1))
-            for (var slot = 0; slot < DutySlots.Count; slot++)
+            for (var slot = 0; slot < DutySlots.Count(date); slot++)
             {
                 var a = schedule.At(date, slot);
                 people.TryGetValue(a.EmployeeId ?? 0, out var person);
@@ -204,6 +242,7 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
                 string onLeave = null;
                 if (a.Override?.LeaveRequestId is int leaveId && leaveOwners.TryGetValue(leaveId, out var ownerId) && people.TryGetValue(ownerId, out var owner))
                     onLeave = owner.FullName;
+                var (breakStarts, breakEnds) = mine ? BreakOf(lot, date, slot) : (null, null);
                 cells.Add(new DutyCellModel
                 {
                     Date = date, Slot = slot, StartsAt = SlotStart(lot, date, slot), EndsAt = SlotEnd(lot, date, slot),
@@ -217,6 +256,8 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
                     CheckOutAt = showPrivate ? record?.CheckOutAt : null,
                     IsPast = SlotEnd(lot, date, slot) <= Now,
                     IsMine = mine,
+                    BreakStartsAt = breakStarts,
+                    BreakEndsAt = breakEnds,
                 });
             }
 
@@ -246,29 +287,46 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
         bool Works(DateOnly d, int s) => !(d == date && s == slot) && schedule.EmployeeAt(d, s) == person.EmployeeId;
         (DateOnly, int) Step(int offset)
         {
-            var index = slot + offset;
-            var days = (int)Math.Floor(index / (double)DutySlots.Count);
-            return (date.AddDays(days), index - days * DutySlots.Count);
+            var (d, s) = (date, slot + offset);
+            while (s < 0) { d = d.AddDays(-1); s += DutySlots.Count(d); }
+            while (s >= DutySlots.Count(d)) { s -= DutySlots.Count(d); d = d.AddDays(1); }
+            return (d, s);
         }
         bool At(int offset) { var (d, s) = Step(offset); return Works(d, s); }
 
-        var sameDay = Enumerable.Range(0, DutySlots.Count).Count(s => Works(date, s));
+        var sameDay = Enumerable.Range(0, DutySlots.Count(date)).Count(s => Works(date, s));
+        // An eight-hour shift is the most for a day, with a rest before the next one
+        if (DutySlots.HasThreeShifts(date) && sameDay >= 1) return ("Already works a shift on this day.", null);
+        if ((DutySlots.HasThreeShifts(date) && At(-1)) || (DutySlots.HasThreeShifts(Step(1).Item1) && At(1)))
+            return ("Would work two shifts in a row.", null);
         if (sameDay >= 2) return ("Already works 12 hours on this day.", null);
         if ((At(-1) && At(-2)) || (At(-1) && At(1)) || (At(1) && At(2))) return ("More than 12 hours in a row.", null);
         return (null, At(-1) || At(1) ? "Back-to-back shift" : null);
     }
 
-    private static void CheckPattern(Dictionary<(int, int), int> cells, int employeeId)
+    private static void CheckPattern(Dictionary<(int, int), int> cells, int employeeId, DateOnly effectiveFrom)
     {
+        var perDay = DutySlots.Count(effectiveFrom);
+        var total = perDay * 7;
         bool Works(int index)
         {
-            var i = ((index % 28) + 28) % 28;
-            return cells.TryGetValue((i / DutySlots.Count + 1, i % DutySlots.Count), out var e) && e == employeeId;
+            var i = ((index % total) + total) % total;
+            return cells.TryGetValue((i / perDay + 1, i % perDay), out var e) && e == employeeId;
+        }
+        if (DutySlots.HasThreeShifts(effectiveFrom))
+        {
+            for (var day = 0; day < 7; day++)
+                if (Enumerable.Range(0, perDay).Count(s => Works(day * perDay + s)) > 1)
+                    throw new BadRequestException("The weekly pattern would give this person more than one shift on a day.");
+            for (var i = 0; i < total; i++)
+                if (Works(i) && Works(i + 1))
+                    throw new BadRequestException("The weekly pattern would give this person two shifts in a row.");
+            return;
         }
         for (var day = 0; day < 7; day++)
-            if (Enumerable.Range(0, DutySlots.Count).Count(s => Works(day * DutySlots.Count + s)) > 2)
+            if (Enumerable.Range(0, perDay).Count(s => Works(day * perDay + s)) > 2)
                 throw new BadRequestException("The weekly pattern would give this person more than 12 hours on one day.");
-        for (var i = 0; i < 28; i++)
+        for (var i = 0; i < total; i++)
             if (Works(i) && Works(i + 1) && Works(i + 2))
                 throw new BadRequestException("The weekly pattern would give this person more than 12 hours in a row.");
     }
@@ -276,7 +334,7 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
     public async Task<IReadOnlyList<DutyCandidateModel>> CandidatesAsync(int lotId, DateOnly date, int slot, int? excludeEmployeeId)
     {
         await EnsureManagerAsync(lotId);
-        CheckSlot(slot);
+        CheckSlot(date, slot);
         var lot = await LotAsync(lotId);
         var schedule = await LoadScheduleAsync(lotId, WeekStart(date).AddDays(-1), WeekStart(date).AddDays(7));
         var people = await PeopleAsync(lotId);
@@ -287,7 +345,7 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
             {
                 var (blocked, warning) = Check(schedule, p, date, slot, leaves);
                 if (blocked == null && schedule.EmployeeAt(date, slot) == p.EmployeeId) blocked = "Already on this shift.";
-                var week = Enumerable.Range(0, 7).Sum(d => Enumerable.Range(0, DutySlots.Count).Count(s => schedule.EmployeeAt(weekStart.AddDays(d), s) == p.EmployeeId));
+                var week = Enumerable.Range(0, 7).Sum(d => Enumerable.Range(0, DutySlots.Count(weekStart.AddDays(d))).Count(s => schedule.EmployeeAt(weekStart.AddDays(d), s) == p.EmployeeId));
                 return new DutyCandidateModel(p.EmployeeId, p.FullName, p.EmployeeCode, p.EmploymentType, blocked == null, warning, blocked, week);
             })
             .OrderBy(c => !c.Eligible).ThenBy(c => c.EmploymentType == EmploymentTypes.Backup).ThenBy(c => c.ShiftsThisWeek).ThenBy(c => c.FullName)
@@ -299,7 +357,7 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
     public async Task<DutyWeekModel> SetCellAsync(int lotId, DutyCellInput input)
     {
         await EnsureManagerAsync(lotId);
-        CheckSlot(input.Slot);
+        CheckSlot(input.Date, input.Slot);
         if (input.Scope is not (DayScope or FollowingScope)) throw new BadRequestException("Choose this day only or this and following weeks.");
         var reason = input.Reason?.Trim();
         if (reason?.Length > 500) throw new BadRequestException("Reason must be 500 characters or fewer.");
@@ -314,7 +372,7 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
             if (started && input.Scope == FollowingScope)
                 throw new BadRequestException("This shift has already begun: replace the person for this day only.");
 
-            var people = await PeopleAsync(lotId, current.EmployeeId is int c ? [c] : null);
+            var people = await PeopleAsync(lotId, new[] { current.EmployeeId, current.PatternEmployeeId }.OfType<int>());
             if (input.EmployeeId is int employeeId)
             {
                 if (!people.TryGetValue(employeeId, out var person)) throw new BadRequestException("Choose a Staff member of this lot.");
@@ -336,19 +394,43 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
             if (input.Scope == FollowingScope) await ChangePatternAsync(lotId, input.Date, input.Slot, input.EmployeeId);
             else await ChangeDayAsync(lotId, input.Date, input.Slot, input.EmployeeId, current.PatternEmployeeId, reason);
 
-            var when = $"{input.Date:dd/MM/yyyy} {DutySlots.Label(input.Slot)}";
-            var following = input.Scope == FollowingScope ? " and the same shift every week after" : "";
-            if (current.EmployeeId is int before && before != input.EmployeeId && people.TryGetValue(before, out var removed))
-                Notify(removed.UserId, "DutyShiftChanged", "Shift removed", $"You are no longer on the {when} shift{following}.", lotId, input.Date);
-            if (input.EmployeeId is int after && after != current.EmployeeId)
-            {
-                var added = people.TryGetValue(after, out var p) ? p : (await PeopleAsync(lotId, [after]))[after];
-                Notify(added.UserId, "DutyShiftChanged", "New shift", $"You are on the {when} shift{following}.", lotId, input.Date);
-            }
+            await db.SaveChangesAsync();
+            var dayAfter = (await LoadScheduleAsync(lotId, input.Date, input.Date)).EmployeeAt(input.Date, input.Slot);
+            // A change on an old six-hour shift stops at the switch to three shifts, so it has no later weeks
+            var weekly = input.Scope == FollowingScope && DutySlots.HasThreeShifts(input.Date);
+            NotifyShiftChange(people, lotId, input.Date, input.Slot, current.EmployeeId, dayAfter,
+                weekly ? current.PatternEmployeeId : null, weekly ? input.EmployeeId : null);
             await SaveAndPublishAsync(lotId);
             return true;
         });
         return await WeekAsync(lot, input.Date, null);
+    }
+
+    /// <summary>Tells everyone whose shifts really changed: on this date, in the weeks after it, or both.</summary>
+    private void NotifyShiftChange(IReadOnlyDictionary<int, Person> people, int lotId, DateOnly date, int slot,
+        int? dayBefore, int? dayAfter, int? weeklyBefore, int? weeklyAfter)
+    {
+        var when = $"{date:dd/MM/yyyy} {DutySlots.Label(date, slot)}";
+        foreach (var id in new[] { dayBefore, dayAfter, weeklyBefore, weeklyAfter }.OfType<int>().Distinct())
+        {
+            if (!people.TryGetValue(id, out var person) || !person.IsActive) continue;
+            var (gainsDay, losesDay) = (dayAfter == id && dayBefore != id, dayBefore == id && dayAfter != id);
+            var (gainsWeeks, losesWeeks) = (weeklyAfter == id && weeklyBefore != id, weeklyBefore == id && weeklyAfter != id);
+            if (!gainsDay && !losesDay && !gainsWeeks && !losesWeeks) continue;
+
+            var message = (gainsDay, losesDay, gainsWeeks, losesWeeks) switch
+            {
+                (true, _, true, _) => $"You are on the {when} shift and the same shift every week after.",
+                (_, true, _, true) => $"You are no longer on the {when} shift and the same shift every week after.",
+                (true, _, _, true) => $"You are on the {when} shift. You are no longer on the same shift as {when} in the weeks after it.",
+                (_, true, true, _) => $"You are no longer on the {when} shift. You are on the same shift as {when} in the weeks after it.",
+                (true, _, _, _) => $"You are on the {when} shift.",
+                (_, true, _, _) => $"You are no longer on the {when} shift.",
+                (_, _, true, _) => $"You are on the same shift as {when} in the weeks after it.",
+                _ => $"You are no longer on the same shift as {when} in the weeks after it.",
+            };
+            Notify(person.UserId, "DutyShiftChanged", gainsDay || gainsWeeks ? "New shift" : "Shift removed", message, lotId, date);
+        }
     }
 
     private async Task ChangeDayAsync(int lotId, DateOnly date, int slot, int? employeeId, int? patternEmployeeId, string reason)
@@ -392,7 +474,9 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
         }
 
         var day = IsoDay(date);
-        foreach (var pattern in patterns.Where(p => p.EffectiveFrom >= date))
+        // A change on an old six-hour shift stops at the switch: its slot means another shift after it
+        foreach (var pattern in patterns.Where(p => p.EffectiveFrom >= date
+            && DutySlots.HasThreeShifts(p.EffectiveFrom) == DutySlots.HasThreeShifts(date)))
         {
             var cells = await db.DutyPatternCells.Where(c => c.DutyPatternId == pattern.Id).ToListAsync();
             var cell = cells.SingleOrDefault(c => c.DayOfWeek == day && c.Slot == slot);
@@ -401,7 +485,25 @@ public partial class DutyScheduleService(PmsDbContext db, DatabaseContext identi
             cell.EmployeeId = employeeId.Value;
             var map = cells.Where(c => c != cell).ToDictionary(c => (c.DayOfWeek, c.Slot), c => c.EmployeeId);
             map[(day, slot)] = employeeId.Value;
-            CheckPattern(map, employeeId.Value);
+            CheckPattern(map, employeeId.Value, pattern.EffectiveFrom);
+        }
+
+        // Approved leave in the later weeks still holds: the person stays off those days and the shift shows as empty
+        if (employeeId is int newEmployee)
+        {
+            var leaves = await db.DutyLeaveRequests.Where(r => r.EmployeeId == newEmployee && r.Status == Approved && r.ToDate > date).ToListAsync();
+            foreach (var leave in leaves)
+                for (var d = leave.FromDate > date ? leave.FromDate : date.AddDays(1); d <= leave.ToDate; d = d.AddDays(1))
+                {
+                    if (IsoDay(d) != day || DutySlots.HasThreeShifts(d) != DutySlots.HasThreeShifts(date)) continue;
+                    var workDate = d;
+                    if (await db.DutyOverrides.AnyAsync(o => o.ParkingLotId == lotId && o.WorkDate == workDate && o.Slot == slot)) continue;
+                    db.DutyOverrides.Add(new DutyOverride
+                    {
+                        ParkingLotId = lotId, WorkDate = d, Slot = slot, EmployeeId = null, LeaveRequestId = leave.Id,
+                        Reason = "Leave", CreatedByUserId = scope.UserId, CreatedAt = Now,
+                    });
+                }
         }
 
         // The pattern now decides this date; one-day changes made by hand on it are dropped (leave ones stay)

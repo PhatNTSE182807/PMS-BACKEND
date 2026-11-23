@@ -51,6 +51,9 @@ public interface IUserNotificationPublisher
     /// </summary>
     void BookedBayCaseChanged(long caseId, string notificationType);
 
+    /// <summary>The system towed a vehicle that stayed past its booking and no booking waits for the bay: tells its owner and the lot's Staff.</summary>
+    void SessionTowed(long sessionId);
+
     /// <summary>
     /// A booking notice: <paramref name="notificationType"/> is DepartureSoon or DepartureOverdue (a parked vehicle's
     /// scheduled departure; the overdue notice also goes to the lot's Staff), or BookingBayMoved (the booking left
