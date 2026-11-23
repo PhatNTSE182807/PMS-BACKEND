@@ -257,7 +257,7 @@ public partial class DutyScheduleService
                 if (employeeId == request.EmployeeId) throw new BadRequestException("The person on leave cannot replace themselves.");
                 if (!people.TryGetValue(employeeId, out var replacement)) throw new BadRequestException("Choose replacements among this lot's Staff.");
                 var (blocked, _) = Check(schedule, replacement, r.Date, r.Slot, leaves);
-                if (blocked != null) throw new BadRequestException($"{replacement.FullName} on {r.Date:dd/MM} {DutySlots.Label(r.Slot)}: {blocked}");
+                if (blocked != null) throw new BadRequestException($"{replacement.FullName} on {r.Date:dd/MM} {DutySlots.Label(r.Date, r.Slot)}: {blocked}");
                 schedule.Cells[(r.Date, r.Slot)] = schedule.At(r.Date, r.Slot) with { EmployeeId = employeeId };
                 chosen[(r.Date, r.Slot)] = employeeId;
             }
@@ -288,7 +288,7 @@ public partial class DutyScheduleService
             foreach (var group in chosen.GroupBy(c => c.Value))
                 if (replacementPeople.TryGetValue(group.Key, out var who))
                     Notify(who.UserId, "DutyShiftChanged", "New shift",
-                        $"You cover {person.FullName}: {string.Join(", ", group.Select(g => $"{g.Key.Item1:dd/MM} {DutySlots.Label(g.Key.Item2)}"))}.", lotId, group.First().Key.Item1);
+                        $"You cover {person.FullName}: {string.Join(", ", group.Select(g => $"{g.Key.Item1:dd/MM} {DutySlots.Label(g.Key.Item1, g.Key.Item2)}"))}.", lotId, group.First().Key.Item1);
             await SaveAndPublishAsync(lotId);
             return true;
         });

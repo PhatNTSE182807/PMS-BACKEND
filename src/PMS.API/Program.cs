@@ -51,6 +51,9 @@ await PMS.Application.Helpers.LotTemplates.AddMissingPenaltyBaysAsync(pmsContext
 // Demo accounts and parking data for manual testing, when "Seed:DemoData" is true (docs/DEMO_DATA.md)
 await PMS.Application.Helpers.DemoData.DemoDataSeed.SeedIfEnabledAsync(scope.ServiceProvider);
 
+// The duty board moves from 4 six-hour shifts to 3 eight-hour shifts (repeatable)
+await PMS.Application.Helpers.DutyThreeShiftConversion.ConvertAsync(pmsContext);
+
 // The Admin's parking simulation survives a restart
 await scope.ServiceProvider.GetRequiredService<PMS.Application.Services.IParkingSimulationService>().LoadAsync();
 

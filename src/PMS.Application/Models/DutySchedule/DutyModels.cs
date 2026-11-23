@@ -28,11 +28,17 @@ public class PayrollOptions
 
 public static class DutySlots
 {
-    public const int Count = 4;
-    public const int Hours = 6;
-    public static readonly string[] Names = ["Night", "Morning", "Afternoon", "Evening"];
-    public static TimeOnly Start(int slot) => new(slot * Hours, 0);
-    public static string Label(int slot) => $"{slot * Hours:00}:00–{(slot + 1) * Hours:00}:00";
+    /// <summary>First date with 3 eight-hour shifts; earlier dates keep their 4 six-hour shifts and their records.</summary>
+    public static readonly DateOnly ThreeShiftsFrom = new(2026, 11, 24);
+    /// <summary>The break of an eight-hour shift starts this many hours in and lasts one hour (4 work, 1 break, 3 work).</summary>
+    public const int BreakAfterHours = 4;
+    public const int BreakHours = 1;
+
+    public static bool HasThreeShifts(DateOnly date) => date >= ThreeShiftsFrom;
+    public static int Count(DateOnly date) => HasThreeShifts(date) ? 3 : 4;
+    public static int Hours(DateOnly date) => HasThreeShifts(date) ? 8 : 6;
+    public static TimeOnly Start(DateOnly date, int slot) => new(slot * Hours(date), 0);
+    public static string Label(DateOnly date, int slot) => $"{slot * Hours(date):00}:00–{(slot + 1) * Hours(date):00}:00";
 }
 
 public static class EmploymentTypes
@@ -69,6 +75,9 @@ public class DutyCellModel
     public DateTime? CheckOutAt { get; init; }
     public bool IsPast { get; init; }
     public bool IsMine { get; init; }
+    /// <summary>The break of the viewer's own shift; null on other people's shifts.</summary>
+    public DateTime? BreakStartsAt { get; init; }
+    public DateTime? BreakEndsAt { get; init; }
 }
 
 public class DutyWeekModel
@@ -111,6 +120,9 @@ public class DutyShiftModel
     public bool IsLate { get; init; }
     public DateTime? CheckInAt { get; init; }
     public DateTime? CheckOutAt { get; init; }
+    /// <summary>Display only: the POS stays usable and the hour is paid.</summary>
+    public DateTime? BreakStartsAt { get; init; }
+    public DateTime? BreakEndsAt { get; init; }
 }
 
 /// <summary>What the signed-in Staff member can do now.</summary>

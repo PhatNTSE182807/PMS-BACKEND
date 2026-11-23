@@ -31,6 +31,7 @@ public partial class DutyScheduleService
     {
         ParkingLotId = lot.Id, LotName = lot.Name, Date = date, Slot = slot,
         StartsAt = SlotStart(lot, date, slot), EndsAt = SlotEnd(lot, date, slot),
+        BreakStartsAt = BreakOf(lot, date, slot).Starts, BreakEndsAt = BreakOf(lot, date, slot).Ends,
         AttendanceStatus = record?.Status, IsLate = IsLate(lot, record, assignedAt),
         CheckInAt = record?.CheckInAt, CheckOutAt = record?.CheckOutAt,
     };
@@ -149,7 +150,7 @@ public partial class DutyScheduleService
                         ParkingLotId = lotId, EmployeeId = employeeId, WorkDate = date, Slot = slot, Status = Absent,
                         CreatedAt = Now, UpdatedAt = Now,
                     });
-                    var when = $"{date:dd/MM/yyyy} {DutySlots.Label(slot)}";
+                    var when = $"{date:dd/MM/yyyy} {DutySlots.Label(date, slot)}";
                     Notify(person.UserId, "DutyAbsent", "Marked absent", $"You did not come to your {when} shift.", lotId, date);
                     Notify(lot.ManagerUserId, "DutyAbsent", "Staff absent", $"{person.FullName} did not come to the {when} shift.", lotId, date);
                     count++;
