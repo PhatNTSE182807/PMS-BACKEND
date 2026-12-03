@@ -67,6 +67,10 @@ public sealed partial class AnswerCache(AssistantOptions options, TimeProvider c
     {
         if (!IsEnabled || string.IsNullOrWhiteSpace(answer))
             return;
+        // An English answer to a Vietnamese question is a model slip: cached, it would be served to every
+        // similar Vietnamese question until it expires
+        if (Language(question) == "vi" && Language(answer) != "vi")
+            return;
         if (_entries.Count >= Capacity)
         {
             foreach (var oldest in _entries.OrderBy(e => e.Value.SavedAt).Take(Capacity / 10).ToList())
