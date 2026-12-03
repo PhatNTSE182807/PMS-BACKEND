@@ -27,8 +27,8 @@ public class CashDrawerService(
     IParkingRealtimeNotifier notifier = null,
     IUserNotificationPublisher notifications = null)
 {
-    /// <summary>The float every drawer opened by the system starts with (8,880,000 VND).</summary>
-    public const decimal DefaultFloat = 8_880_000;
+    /// <summary>The float every drawer opened by the system starts with (1,000,000 VND).</summary>
+    public const decimal DefaultFloat = 1_000_000;
 
     /// <summary>The largest float, or cash request, a Staff can enter at once.</summary>
     public const decimal MaxAmount = 100_000_000;
