@@ -3,7 +3,7 @@ namespace PMS.Application.Models.Operations;
 /// <summary>Opens the Staff's cash drawer with the cash they start with (the float).</summary>
 public class OpenCashDrawerModel
 {
-    /// <summary>The float in VND; the standard float (8,880,000 VND) when left out.</summary>
+    /// <summary>The float in VND; the standard float (1,000,000 VND) when left out.</summary>
     public decimal? Float { get; set; }
 }
 

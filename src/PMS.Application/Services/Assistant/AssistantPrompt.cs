@@ -103,11 +103,21 @@ public static class AssistantPrompt
                 .Append(Clean(section.Content)).Append('\n');
         }
         system.Append('\n').Append(HelpEnd);
+        // Said last and outright: with English help above and English earlier answers in the history (a fallback
+        // answer, say), small models otherwise keep answering a Vietnamese question in English
+        system.Append("\n\n").Append(LanguageRule(conversation.Count > 0 ? conversation[^1].Content : null));
 
         var messages = new List<ChatMessage> { new("system", system.ToString()) };
         messages.AddRange(conversation.Select(m => new ChatMessage(m.Role, m.Content)));
         return messages;
     }
+
+    /// <summary>The language to write this answer in, from the customer's last message.</summary>
+    public static string LanguageRule(string lastMessage) =>
+        VietnameseText.IsVietnamese(lastMessage)
+            ? "The customer's last message is in Vietnamese. Write your whole answer in Vietnamese, with full "
+              + "accents, even though the help text and earlier answers are in English."
+            : "Write your answer in the language of the customer's last message.";
 
     /// <summary>A help file can never fake the end marker and slip text outside the reference block.</summary>
     private static string Clean(string text) => text.Replace("===", "==");

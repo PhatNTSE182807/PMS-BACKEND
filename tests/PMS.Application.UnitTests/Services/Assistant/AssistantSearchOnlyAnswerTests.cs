@@ -40,7 +40,7 @@ public class AssistantSearchOnlyAnswerTests
     {
         var answer = AssistantService.SearchOnlyAnswer("Giá bãi xe bao nhiêu?", [Help], Lots);
 
-        answer.Should().StartWith("XXIV Parking lots and their prices now:");
+        answer.Should().StartWith("Các bãi xe XXIV Parking và giá hiện tại:");
         answer.Should().Contain("4-seat car: 30,000 VND per hour");
         answer.Should().Contain("How much the deposit is");
     }
