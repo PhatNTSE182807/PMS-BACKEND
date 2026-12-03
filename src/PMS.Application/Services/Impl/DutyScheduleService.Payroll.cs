@@ -73,12 +73,60 @@ public partial class DutyScheduleService
     }
 
 
-    private async Task<LotInfo> PayLotAsync(int lotId)
+    /// <summary>
+    /// What the pay of a month is calculated from, loaded once for every payee: one query per table instead of several
+    /// per person, and each lot and its duty board read once however many people worked there.
+    /// </summary>
+    private sealed class PayMonth
     {
+        public required DateOnly Month { get; init; }
+        public required DateOnly MonthEnd { get; init; }
+        public required ILookup<int, DutyShiftAttendance> Records { get; init; }
+        public required ILookup<int, EmploymentTypeChange> TypeChanges { get; init; }
+        public required ILookup<int, PayAdjustment> Adjustments { get; init; }
+        public required ILookup<int, DateOnly> UnpaidLeaveDays { get; init; }
+        public Dictionary<int, LotInfo> Lots { get; } = new();
+        public Dictionary<int, Schedule> Schedules { get; } = new();
+    }
+
+    private async Task<PayMonth> LoadPayMonthAsync(DateOnly month, IEnumerable<Payee> payees)
+    {
+        var monthEnd = month.AddMonths(1).AddDays(-1);
+        var ids = payees.Select(p => p.Employee.Id).Distinct().ToList();
+        var records = await db.DutyShiftAttendances.AsNoTracking()
+            .Where(a => ids.Contains(a.EmployeeId) && a.WorkDate >= month && a.WorkDate <= monthEnd).ToListAsync();
+        var typeChanges = await db.EmploymentTypeChanges.AsNoTracking().Where(c => ids.Contains(c.EmployeeId))
+            .OrderBy(c => c.EffectiveFrom).ThenBy(c => c.Id).ToListAsync();
+        var adjustments = await db.PayAdjustments.AsNoTracking().Where(a => ids.Contains(a.EmployeeId) && a.Month == month)
+            .OrderBy(a => a.CreatedAt).ToListAsync();
+        var unpaidDays = await (from day in db.DutyLeaveDays
+                                join request in db.DutyLeaveRequests on day.DutyLeaveRequestId equals request.Id
+                                where ids.Contains(day.EmployeeId) && request.Status == Approved && day.HadShift && !day.IsPaid
+                                    && day.LeaveDate >= month && day.LeaveDate <= monthEnd
+                                select new { day.EmployeeId, day.LeaveDate }).ToListAsync();
+        return new PayMonth
+        {
+            Month = month, MonthEnd = monthEnd,
+            Records = records.ToLookup(r => r.EmployeeId),
+            TypeChanges = typeChanges.ToLookup(c => c.EmployeeId),
+            Adjustments = adjustments.ToLookup(a => a.EmployeeId),
+            UnpaidLeaveDays = unpaidDays.ToLookup(d => d.EmployeeId, d => d.LeaveDate),
+        };
+    }
+
+    private async Task<LotInfo> PayLotAsync(PayMonth data, int lotId)
+    {
+        if (data.Lots.TryGetValue(lotId, out var cached)) return cached;
         // A lot deleted later still has to be paid for
         var lot = await db.ParkingLots.AsNoTracking().Where(l => l.Id == lotId)
             .Select(l => new { l.Id, l.Name, l.ManagerUserId, l.TimeZoneId }).SingleAsync();
-        return new LotInfo(lot.Id, lot.Name, lot.ManagerUserId, ParkingText.FindTimeZone(lot.TimeZoneId));
+        return data.Lots[lotId] = new LotInfo(lot.Id, lot.Name, lot.ManagerUserId, ParkingText.FindTimeZone(lot.TimeZoneId));
+    }
+
+    private async Task<Schedule> PayScheduleAsync(PayMonth data, int lotId)
+    {
+        if (data.Schedules.TryGetValue(lotId, out var cached)) return cached;
+        return data.Schedules[lotId] = await LoadScheduleAsync(lotId, data.Month, data.MonthEnd);
     }
 
     /// <summary>Last day of the month the person was employed; before the month when they did not work in it.</summary>
@@ -90,20 +138,19 @@ public partial class DutyScheduleService
         return records.Where(r => r.CheckInAt != null).Select(r => (DateOnly?)r.WorkDate).Max() ?? month.AddDays(-1);
     }
 
-    private async Task<PaySlip> CalculateAsync(Payee payee, DateOnly month)
+    private async Task<PaySlip> CalculateAsync(Payee payee, PayMonth data)
     {
         var e = payee.Employee;
-        var monthEnd = month.AddMonths(1).AddDays(-1);
+        var month = data.Month;
+        var monthEnd = data.MonthEnd;
         var lines = new List<PayLineModel>();
         decimal baseAmount = 0, overtime = 0;
 
-        var records = await db.DutyShiftAttendances.AsNoTracking()
-            .Where(a => a.EmployeeId == e.Id && a.WorkDate >= month && a.WorkDate <= monthEnd).ToListAsync();
+        var records = data.Records[e.Id].ToList();
         var lots = new Dictionary<int, LotInfo>();
-        foreach (var lotId in records.Select(r => r.ParkingLotId).Distinct()) lots[lotId] = await PayLotAsync(lotId);
+        foreach (var lotId in records.Select(r => r.ParkingLotId).Distinct()) lots[lotId] = await PayLotAsync(data, lotId);
 
-        var typeChanges = await db.EmploymentTypeChanges.AsNoTracking().Where(c => c.EmployeeId == e.Id)
-            .OrderBy(c => c.EffectiveFrom).ThenBy(c => c.Id).ToListAsync();
+        var typeChanges = data.TypeChanges[e.Id].ToList();
         bool OnSalary(DateOnly date)
         {
             if (payee.Kind == EmploymentTypes.Manager) return true;
@@ -129,12 +176,12 @@ public partial class DutyScheduleService
         if (payee.Kind != EmploymentTypes.Manager)
         {
             if (salaryDays.Count > 0)
-                overtime += await AddSalaryShiftLinesAsync(lines, e, baseAmount, salaryDays, records, lots, month, monthEnd);
+                overtime += await AddSalaryShiftLinesAsync(lines, e, baseAmount, salaryDays, records, lots, data);
             overtime += AddHours(lines, "Hours", "Hours worked",
                 records.Where(r => r.CheckInAt != null && r.CheckOutAt != null && !salaryDays.Contains(r.WorkDate)).ToList(), lots);
         }
 
-        var adjustments = await db.PayAdjustments.AsNoTracking().Where(a => a.EmployeeId == e.Id && a.Month == month).OrderBy(a => a.CreatedAt).ToListAsync();
+        var adjustments = data.Adjustments[e.Id].ToList();
         foreach (var a in adjustments)
             lines.Add(new PayLineModel { Kind = "Adjustment", Label = $"Adjustment: {a.Reason}", Quantity = 1, UnitAmount = a.Amount, Amount = a.Amount });
 
@@ -161,11 +208,11 @@ public partial class DutyScheduleService
     /// Returns the pay for shifts beyond the weekly pattern.
     /// </summary>
     private async Task<decimal> AddSalaryShiftLinesAsync(List<PayLineModel> lines, Employee e, decimal baseAmount, HashSet<DateOnly> salaryDays,
-        List<DutyShiftAttendance> records, Dictionary<int, LotInfo> lots, DateOnly month, DateOnly monthEnd)
+        List<DutyShiftAttendance> records, Dictionary<int, LotInfo> lots, PayMonth data)
     {
-        if (e.ParkingLotId is int currentLot && !lots.ContainsKey(currentLot)) lots[currentLot] = await PayLotAsync(currentLot);
+        if (e.ParkingLotId is int currentLot && !lots.ContainsKey(currentLot)) lots[currentLot] = await PayLotAsync(data, currentLot);
         var schedules = new Dictionary<int, Schedule>();
-        foreach (var lotId in lots.Keys) schedules[lotId] = await LoadScheduleAsync(lotId, month, monthEnd);
+        foreach (var lotId in lots.Keys) schedules[lotId] = await PayScheduleAsync(data, lotId);
 
         // After a move the old lot's pattern may still name the person: it counts only where they have a record
         var planned = (from lotId in lots.Keys
@@ -175,11 +222,7 @@ public partial class DutyScheduleService
                        select (Lot: lotId, Date: date, Slot: slot, Minutes: DutySlots.Hours(date) * 60)).ToList();
         var totalMinutes = planned.Sum(p => p.Minutes);
 
-        var unpaidDays = (await (from day in db.DutyLeaveDays
-                                 join request in db.DutyLeaveRequests on day.DutyLeaveRequestId equals request.Id
-                                 where day.EmployeeId == e.Id && request.Status == Approved && day.HadShift && !day.IsPaid
-                                     && day.LeaveDate >= month && day.LeaveDate <= monthEnd
-                                 select day.LeaveDate).ToListAsync()).ToHashSet();
+        var unpaidDays = data.UnpaidLeaveDays[e.Id].ToHashSet();
 
         var absent = new List<(int Minutes, string Detail)>();
         var late = new List<(int Minutes, string Detail)>();
@@ -258,13 +301,14 @@ public partial class DutyScheduleService
         {
             var existing = await db.PaySlips.Where(p => p.Month == month && !p.IsSimulated).ToDictionaryAsync(p => p.EmployeeId);
             var payees = await PayeesAsync(month);
+            var data = await LoadPayMonthAsync(month, payees);
             var payeeIds = payees.Select(p => p.Employee.Id).ToHashSet();
             db.PaySlips.RemoveRange(existing.Values.Where(s => s.Status == Unpaid && !payeeIds.Contains(s.EmployeeId)));
             foreach (var payee in payees)
             {
                 existing.TryGetValue(payee.Employee.Id, out var slip);
                 if (slip?.Status == Paid) continue;
-                var fresh = await CalculateAsync(payee, month);
+                var fresh = await CalculateAsync(payee, data);
                 if (IsEmpty(fresh))
                 {
                     // A backup with no hours (and no adjustment) has nothing to be paid
@@ -322,9 +366,11 @@ public partial class DutyScheduleService
         {
             // A month still running: what each person would get so far (nothing is saved)
             real = [];
-            foreach (var payee in await PayeesAsync(month))
+            var payees = await PayeesAsync(month);
+            var data = await LoadPayMonthAsync(month, payees);
+            foreach (var payee in payees)
             {
-                var s = await CalculateAsync(payee, month);
+                var s = await CalculateAsync(payee, data);
                 if (IsEmpty(s)) continue;
                 s.Status = "Estimate";
                 real.Add(s);
