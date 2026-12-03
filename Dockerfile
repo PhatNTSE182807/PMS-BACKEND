@@ -20,5 +20,8 @@ RUN dotnet publish "PMS.API/PMS.API.csproj" -c Release -o /app/publish --no-rest
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
+# The app runs as a non-root user and /app belongs to root: give it the folder it writes uploads to
+# (VehicleDocuments:StorageRoot = App_Data/vehicle-documents: lost-ticket papers, vehicle documents)
+RUN mkdir -p /app/App_Data && chown -R $APP_UID /app/App_Data
 USER $APP_UID
 ENTRYPOINT ["dotnet", "PMS.API.dll"]
