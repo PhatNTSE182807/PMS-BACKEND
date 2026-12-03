@@ -183,14 +183,16 @@ public sealed partial class AssistantService(
             logger.LogWarning("Assistant: the chat model failed ({Error})", failure.Message);
             if (sentAnything)
             {
-                yield return new AssistantErrorEvent("The answer was cut off. Please ask again.");
+                yield return new AssistantErrorEvent(VietnameseText.IsVietnamese(question)
+                    ? "Câu trả lời bị ngắt giữa chừng. Bạn hỏi lại giúp mình nhé."
+                    : "The answer was cut off. Please ask again.");
                 yield break;
             }
         }
 
         // No model: hand back the closest help sections as they are, and the live lot list for lot or price questions
         lots ??= AsksAboutLots(question) ? await liveLots.GetAsync(cancellationToken) : null;
-        yield return new AssistantDeltaEvent(SearchOnlyAnswer(question, context, lots));
+        yield return new AssistantDeltaEvent(SearchOnlyAnswer(question, context, lots, modelBusy: useModel));
         yield return new AssistantDoneEvent();
     }
 
@@ -278,22 +280,35 @@ public sealed partial class AssistantService(
 
     /// <summary>
     /// The answer without a model. A question about lots, addresses or prices starts with the live lot list (each
-    /// lot's address, status, opening hours and prices), since the help files hold no lot or price.
+    /// lot's address, status, opening hours and prices), since the help files hold no lot or price. A Vietnamese
+    /// question gets the wording in Vietnamese; the help sections and the lot list themselves stay English.
+    /// <paramref name="modelBusy"/> is true when the chat model was tried and failed (overloaded, out of quota):
+    /// the customer is then told to ask again for a full answer.
     /// </summary>
-    public static string SearchOnlyAnswer(string question, IReadOnlyList<ScoredChunk> context, LiveLotSnapshot lots)
+    public static string SearchOnlyAnswer(string question, IReadOnlyList<ScoredChunk> context, LiveLotSnapshot lots,
+        bool modelBusy = false)
     {
+        var vi = VietnameseText.IsVietnamese(question);
         var showLots = lots is { Lots: > 0 } && AsksAboutLots(question);
+        var busy = !modelBusy ? ""
+            : vi ? "Trợ lý AI đang quá tải nên chưa trả lời chi tiết được, bạn hỏi lại sau ít phút nhé. "
+            : "The assistant is busy right now. Ask again in a minute for a full answer. ";
         if (context.Count == 0 && !showLots)
-            return "I could not find this in the XXIV Parking help. Try other words, or ask the staff at the lot.";
+            return busy + (vi
+                ? "Mình chưa tìm thấy nội dung này trong trợ giúp của XXIV Parking. Bạn thử hỏi bằng từ khác, hoặc hỏi nhân viên tại bãi nhé."
+                : "I could not find this in the XXIV Parking help. Try other words, or ask the staff at the lot.");
 
         var answer = new StringBuilder();
+        if (busy.Length > 0)
+            answer.Append(busy.TrimEnd()).Append(vi ? " Trong lúc chờ, đây là thông tin liên quan:" : "").Append("\n\n");
         if (showLots)
-            answer.Append("XXIV Parking lots and their prices now:\n\n").Append(lots.Text);
+            answer.Append(vi ? "Các bãi xe XXIV Parking và giá hiện tại:\n\n" : "XXIV Parking lots and their prices now:\n\n")
+                .Append(lots.Text);
         if (context.Count > 0)
         {
-            if (answer.Length > 0)
+            if (showLots)
                 answer.Append("\n\n");
-            answer.Append("Here is what the XXIV Parking help says:");
+            answer.Append(vi ? "Nội dung trợ giúp của XXIV Parking (bằng Tiếng Anh):" : "Here is what the XXIV Parking help says:");
             foreach (var section in context.Take(SearchOnlySections))
                 answer.Append("\n\n**").Append(section.Chunk.Heading).Append("**\n").Append(section.Chunk.Content);
         }
